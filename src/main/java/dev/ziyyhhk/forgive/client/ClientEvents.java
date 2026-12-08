@@ -13,7 +13,6 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -90,7 +89,9 @@ public class ClientEvents {
 
     @SubscribeEvent
     public static void hideDebugOverlay(RenderGuiOverlayEvent.Pre event) {
-        if (event.getOverlay() == VanillaGuiOverlay.DEBUG) {
+        // VanillaGuiOverlay debug constant name differs across versions
+        // (DEBUG / DEBUG_TEXT); match by name instead of guessing the field.
+        if (event.getOverlay().toString().contains("DEBUG")) {
             event.setCanceled(true);
         }
     }

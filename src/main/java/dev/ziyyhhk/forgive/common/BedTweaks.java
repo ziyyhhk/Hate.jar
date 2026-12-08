@@ -5,12 +5,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BedItem;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -45,7 +46,7 @@ public class BedTweaks {
         if (!(state.getBlock() instanceof BedBlock)) {
             return;
         }
-        level.setBlock(pos, state.setValue(BedBlock.COLOR, DyeColor.RED), 3);
+        level.setBlock(pos, asRedBed(state), 3);
 
         BlockPos otherPos;
         if (state.getValue(BedBlock.PART) == BedPart.HEAD) {
@@ -55,7 +56,23 @@ public class BedTweaks {
         }
         BlockState other = level.getBlockState(otherPos);
         if (other.getBlock() instanceof BedBlock) {
-            level.setBlock(otherPos, other.setValue(BedBlock.COLOR, DyeColor.RED), 3);
+            level.setBlock(otherPos, asRedBed(other), 3);
         }
+    }
+
+    /**
+     * Each dye colour is its own block in vanilla (there is no colour
+     * blockstate property), so "make it red" means swapping in the red
+     * bed block while preserving facing / part / occupied.
+     */
+    private static BlockState asRedBed(BlockState state) {
+        BlockState red = Blocks.RED_BED.defaultBlockState()
+                .setValue(HorizontalDirectionalBlock.FACING, state.getValue(HorizontalDirectionalBlock.FACING))
+                .setValue(BedBlock.PART, state.getValue(BedBlock.PART));
+        if (red.hasProperty(BlockStateProperties.OCCUPIED)) {
+            red = red.setValue(BlockStateProperties.OCCUPIED,
+                    state.getValue(BlockStateProperties.OCCUPIED));
+        }
+        return red;
     }
 }

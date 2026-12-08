@@ -2,7 +2,7 @@ package dev.ziyyhhk.forgive.common;
 
 import dev.ziyyhhk.forgive.Forgive;
 import net.minecraft.world.level.levelgen.GenerationStep;
-import net.minecraftforge.event.world.BiomeLoadingEvent;
+import net.minecraftforge.event.level.BiomeLoadingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
