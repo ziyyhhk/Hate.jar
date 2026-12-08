@@ -54,6 +54,13 @@ public class ClientEvents {
     private static int errorIndex = 0;
     private static long lastErrorMs = 0L;
     private static boolean fogLogged = false;
+    // Cached reflection resolve for the debug overlay (see resetDebugFlags).
+    // Resolving getDeclaredFields() scans on Minecraft/Gui every tick was
+    // pointless churn; we resolve once and then only touch a few booleans.
+    private static Object cachedOverlay = null;
+    private static Field[] cachedOverlayFlags = null;
+    private static boolean overlayResolved = false;
+    private static long lastOverlayResolveMs = 0L;
 
     private static void fakeError(Minecraft mc, String[] pool) {
         long now = Util.getMillis();
@@ -64,7 +71,7 @@ public class ClientEvents {
         String message = pool[errorIndex++ % pool.length];
         if (mc.player != null) {
             mc.player.displayClientMessage(
-                    Component.literal(message).withStyle(ChatFormatting.DARK_RED), false);
+                    Component.literal(message).withStyle(ChatFormatting.GRAY), false);
         }
         Forgive.LOGGER.warn("[Forgive] refused a debug/camera key: {}", message);
     }
@@ -96,11 +103,17 @@ public class ClientEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) {
+            return;
+        }
+        if (event.phase == TickEvent.Phase.START) {
+            // Clear debug toggles before the tick/renderer can act on an
+            // F3 or F3+B press that landed this frame.
+            resetDebugFlags(mc);
+            return;
+        }
+        if (event.phase != TickEvent.Phase.END) {
             return;
         }
 
@@ -121,38 +134,65 @@ public class ClientEvents {
      */
     private static void resetDebugFlags(Minecraft mc) {
         try {
-            Object[] holders = {mc, mc.gui};
-            for (Object holder : holders) {
-                if (holder == null) {
-                    continue;
+            if (!overlayResolved) {
+                long now = Util.getMillis();
+                if (now - lastOverlayResolveMs < 5_000L) {
+                    return;
                 }
-                for (Class<?> clazz = holder.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
-                    for (Field field : clazz.getDeclaredFields()) {
-                        if (!field.getType().getSimpleName().equals("DebugScreenOverlay")) {
-                            continue;
-                        }
-                        field.setAccessible(true);
-                        Object overlay = field.get(holder);
-                        if (overlay == null) {
-                            continue;
-                        }
-                        for (Class<?> oc = overlay.getClass(); oc != null && oc != Object.class; oc = oc.getSuperclass()) {
-                            for (Field flag : oc.getDeclaredFields()) {
-                                if (flag.getType() == boolean.class) {
-                                    flag.setAccessible(true);
-                                    flag.setBoolean(overlay, false);
+                lastOverlayResolveMs = now;
+                Object[] holders = {mc, mc.gui};
+                outer:
+                for (Object holder : holders) {
+                    if (holder == null) {
+                        continue;
+                    }
+                    for (Class<?> clazz = holder.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
+                        for (Field field : clazz.getDeclaredFields()) {
+                            if (!field.getType().getSimpleName().equals("DebugScreenOverlay")) {
+                                continue;
+                            }
+                            field.setAccessible(true);
+                            Object overlay = field.get(holder);
+                            if (overlay == null) {
+                                continue;
+                            }
+                            java.util.List<Field> flags = new java.util.ArrayList<>();
+                            for (Class<?> oc = overlay.getClass(); oc != null && oc != Object.class; oc = oc.getSuperclass()) {
+                                for (Field flag : oc.getDeclaredFields()) {
+                                    if (flag.getType() == boolean.class) {
+                                        flag.setAccessible(true);
+                                        flags.add(flag);
+                                    }
                                 }
                             }
+                            cachedOverlay = overlay;
+                            cachedOverlayFlags = flags.toArray(new Field[0]);
+                            overlayResolved = true;
+                            Forgive.LOGGER.info("[Forgive] debug overlay located, caching {} boolean flags to reset",
+                                    cachedOverlayFlags.length);
+                            break outer;
                         }
                     }
+                }
+                if (!overlayResolved) {
+                    return;
+                }
+            }
+            if (cachedOverlay != null && cachedOverlayFlags != null) {
+                for (Field flag : cachedOverlayFlags) {
+                    flag.setBoolean(cachedOverlay, false);
                 }
             }
         } catch (Exception ignored) {
             // Reflection is a bonus layer; overlay cancel above is the main one.
+            overlayResolved = false;
+            cachedOverlay = null;
+            cachedOverlayFlags = null;
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    // LOWEST so we run after other mods' fog handlers and win.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRenderFog(ViewportEvent.RenderFog event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null || mc.player == null) {

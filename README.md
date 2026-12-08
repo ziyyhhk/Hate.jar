@@ -47,7 +47,13 @@ on your own PC.
   Hate additionally remaps the events the pack left modern — explosions
   and generic explode → old `explode1-4`, arrow shoot → old `bow`,
   arrow hit/hit_ground → old `bowhit1-4`, TNT primed → old `ignite`,
-  cow/skeleton/slime → their old mob sounds. Files the pack references
+  cow/skeleton/slime → their old mob sounds. Door/trapdoor/fence-gate
+  events are un-swapped (the pack listed both open+close sounds on every
+  door event, so opening sometimes played the close sound — now `.open`
+  plays only `door_open`, `.close` only `door_close`, for every variant).
+  `music.creative`/`music.nether` no longer pool in `music.game` (that
+  caused old and new songs to overlap in rotation), and newer-version
+  biome-music events are removed. Files the pack references
   but doesn't ship (`random/pop`, `random/click`, `random/glass1-3`)
   resolve to the real legacy files Mojang still ships in vanilla assets.
   **Music is restricted to the classic catalog:** menu = `menu1–4` only,
@@ -61,9 +67,12 @@ on your own PC.
     (20 ticks / 10 ticks). Coal, redstone, lapis, diamond and emerald keep
     their vanilla drops so progression still works.
   - Flowers never generate.
-  - Cherry grove is gone: all of its vegetal features (cherry trees,
-    flowers, grass, petals) are stripped — no pink trees anywhere.
-    (The biome name still exists for `/locate`, but generates empty.)
+  - Cherry grove is gone: its biome JSON is overridden with an empty
+    plains-like biome (no features/carvers/spawns at all) and the code
+    modifier additionally strips all vegetal features + pink colors as a
+    fallback — no pink trees, petal particles, or cherry hills anywhere.
+    (The biome *name* still exists for `/locate`, but generates as empty
+    green terrain.)
   - Tall grass and short-grass patches never generate (bone meal still
     works; sparse custom patches are a Phase 2 datapack task).
     Implemented as a **code** Forge biome modifier
@@ -76,7 +85,8 @@ on your own PC.
     1.20.1; fixed in v0.3.0. The mod contains no files under
     `data/minecraft/worldgen/` and no mixins.)
 - **Every bed is a red bed.** Placed beds are recoloured red on the server
-  (both halves), and all bed textures shipped in the jar are red, so even the
+  (both halves, silently with client-only block updates so the other half
+  doesn't break the bed), and all bed textures shipped in the jar are red, so even the
   crafting/inventory preview is red.
 
 ### Known Phase 1 limits

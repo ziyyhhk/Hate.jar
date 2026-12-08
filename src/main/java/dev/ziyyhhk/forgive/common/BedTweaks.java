@@ -46,7 +46,15 @@ public class BedTweaks {
         if (!(state.getBlock() instanceof BedBlock)) {
             return;
         }
-        level.setBlock(pos, asRedBed(state), 3);
+        // Flags: 2 = UPDATE_CLIENTS only, NO neighbour notification.
+        // With update flag 3 the first setBlock (foot -> red) woke the still
+        // -blue head half, whose BedBlock.neighbourChanged saw a different
+        // block next to it and broke/dropped the whole bed ("insta-destroy").
+        // Flags 2 swap both halves silently. Also skip halves that are
+        // already the red bed block so plain red beds are never touched.
+        if (state.getBlock() != Blocks.RED_BED) {
+            level.setBlock(pos, asRedBed(state), 2);
+        }
 
         BlockPos otherPos;
         if (state.getValue(BedBlock.PART) == BedPart.HEAD) {
@@ -55,8 +63,8 @@ public class BedTweaks {
             otherPos = pos.relative(state.getValue(HorizontalDirectionalBlock.FACING));
         }
         BlockState other = level.getBlockState(otherPos);
-        if (other.getBlock() instanceof BedBlock) {
-            level.setBlock(otherPos, asRedBed(other), 3);
+        if (other.getBlock() instanceof BedBlock && other.getBlock() != Blocks.RED_BED) {
+            level.setBlock(otherPos, asRedBed(other), 2);
         }
     }
 
