@@ -303,8 +303,8 @@ public class ClientEvents {
     /**
      * Old lightning: a solid white, stepped zig-zag instead of the modern
      * thin translucent ribbon. Each segment is a pair of crossed quads
-     * with quarter-block quantised offsets, so the bolt looks blocky from
-     * every angle. The screen flash still comes from onRenderGuiPost.
+     * with whole-block offsets, so the bolt looks blocky from every angle.
+     * The screen flash still comes from onRenderGuiPost.
      */
     @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
@@ -323,16 +323,14 @@ public class ClientEvents {
                             for (int i = 0; i < 9; i++) {
                                 xs[i] = x;
                                 zs[i] = z;
-                                x += (random.nextInt(9) - 4) * 0.5f;
-                                z += (random.nextInt(9) - 4) * 0.5f;
-                                // Quarter-block steps: deliberately not smooth.
-                                x = Math.round(x * 4.0f) / 4.0f;
-                                z = Math.round(z * 4.0f) / 4.0f;
+                                // Whole-block steps: deliberately jagged, never smooth.
+                                x += random.nextInt(11) - 5;
+                                z += random.nextInt(11) - 5;
                             }
 
                             VertexConsumer vc = buffer.getBuffer(RenderType.lightning());
                             Matrix4f matrix = stack.last().pose();
-                            float width = 0.35f;
+                            float width = 1.0f;
                             for (int i = 0; i < 8; i++) {
                                 float y0 = i * 16.0f;
                                 float y1 = y0 + 16.0f;
