@@ -11,8 +11,8 @@ unease first, answers much later (if ever).
 
 ## Download (no local Gradle needed)
 
-1. Open the **Actions** tab → latest successful **Build Hate-1.0.0-forge.jar** run.
-2. Download the **`Hate`** artifact → you get `Hate-1.0.0-forge.jar`.
+1. Open the **Actions** tab → latest successful **Build Hate-1.0.0+mc1.20.1-forge.jar** run.
+2. Download the **`Hate`** artifact → you get `Hate-1.0.0+mc1.20.1-forge.jar`.
    (Or grab the ready-made jar from the Releases page.)
 3. Drop it in your `mods/` folder (Forge 1.20.1, Java 17). Done.
 
@@ -135,7 +135,7 @@ old/alpha presentation.
 ## Building locally (optional — CI does this for you)
 
 Requires JDK 17. `./gradlew build` → `build/libs/Hate-1.20.1-1.0.0.jar`
-(CI renames the download to `Hate-1.0.0-forge.jar`).
+(CI renames the download to `Hate-1.0.0+mc1.20.1-forge.jar`).
 
 Textures come from Mojang's Programmer Art pack merged under the bundled
 Golden Days pack (see `golden-days-credits.txt` for its credits) — there
