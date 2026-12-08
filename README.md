@@ -98,19 +98,21 @@ on your own PC.
   loader/version misbehaves.
 - Grass/flower changes apply to newly generated chunks; they are feature
   removals, not count reductions, until Phase 2.
-- Particles: explosion (old `explosion_old_*`), crit/enchanted-hit, sweep
-  and crying-obsidian drips use old textures. Generic/smoke/flame/heart/
-  villager/portal/splash/lava particles have no old texture in Golden Days
-  or Programmer Art (audited — pack subfolders included), so they fall
-  back to vanilla. Nothing is fabricated for them.
+- Particles: explosion (old `explosion_old_*`), crit/enchanted-hit, sweep,
+  crying-obsidian drips, `generic_0–7`, `flame`, `heart`, `lava`,
+  `splash_0–3`, `angry`, `big_smoke_0–11` all use old textures (the last
+  group filled in from the Faithful-Pack Programmer Art extraction for
+  1.20.1 — the bundled Mojang zip was missing them). No old file exists
+  anywhere for happy-villager/portal particles; nothing is fabricated.
 - Entities: texture-only mobs (pig, sheep, chicken, creeper, spider,
-  enderman, villager…) are fully old. Zombie/skeleton/cow/armor-stand etc.
-  get their old *shapes* from Golden Days' OptiFine CEM (`.jem`) models —
-  bundled under `assets/minecraft/optifine/` — which vanilla Forge ignores
-  (modern shape + old texture) but OptiFine/EMF users will see. Mobs with
-  no old texture anywhere in either pack (allay, bee, axolotl, warden,
-  dolphin, silverfish, sniffer, strider, turtle, armadillo, ravager,
-  salmon/tropical-fish entities) fall back to vanilla.
+  enderman, villager, allay, axolotl, bee, dolphin, silverfish, sniffer,
+  strider, turtle, vex, warden, salmon/tropical fish, ravager…) are fully
+  old (missing ones filled from the same Faithful-Pack extraction).
+  Zombie/skeleton/cow/armor-stand etc. get their old *shapes* from Golden
+  Days' OptiFine CEM (`.jem`) models — bundled under
+  `assets/minecraft/optifine/` — which vanilla Forge ignores (modern
+  shape + old texture) but OptiFine/EMF users will see. Armadillo doesn't
+  exist in 1.20.1, so it has no texture here.
 - Disable other resource packs when testing: user packs override mod
   textures/sounds, which can make the game look/sound modern again.
 
