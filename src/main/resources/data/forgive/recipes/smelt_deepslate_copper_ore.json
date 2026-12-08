@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smelting",
+  "group": "copper_ingot",
+  "ingredient": {
+    "item": "minecraft:deepslate_copper_ore"
+  },
+  "result": {
+    "item": "minecraft:copper_ingot"
+  },
+  "experience": 0.35,
+  "cookingtime": 20
+}

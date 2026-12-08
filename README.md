@@ -31,6 +31,10 @@ on your own PC.
   (`tools/generate_sounds.py`, no C418/Mojang audio), played occasionally.
 - **World generation, quietly wrong:**
   - Copper ore never generates.
+  - Iron, gold and copper ore drop the **ore block itself** (old-style), and
+    smelting/blasting that block turns it into an ingot almost instantly
+    (20 ticks / 10 ticks). Coal, redstone, lapis, diamond and emerald keep
+    their vanilla drops so progression still works.
   - Flowers never generate.
   - Tall grass never generates; short grass only remains in plains
     (sparse custom patches are a Phase 2 datapack task).

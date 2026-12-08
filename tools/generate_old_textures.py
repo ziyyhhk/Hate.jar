@@ -440,6 +440,10 @@ def main():
     save(ITEM, "copper_ingot", ingot("copper_ingot", (220, 130, 84, 255), (240, 165, 120, 255)))
     save(ITEM, "netherite_ingot", ingot("netherite", (90, 70, 80, 255), (120, 95, 105, 255)))
     save(ITEM, "coal", speckles(noise("coal_item", [(20, 20, 20, 255), (35, 35, 35, 255)]), "coal_item", (18, 18, 18, 255), (70, 70, 70, 255), 2))
+    # Raw metal lumps (old style) — mined metals no longer drop these, but keep the icons old anyway.
+    save(ITEM, "raw_iron", speckles(noise("raw_iron", [(216, 175, 147, 255), (196, 155, 128, 255)]), "raw_iron", (216, 175, 147, 255), (236, 205, 183, 255), 3))
+    save(ITEM, "raw_gold", speckles(noise("raw_gold", [(252, 220, 75, 255), (232, 198, 55, 255)]), "raw_gold", (252, 220, 75, 255), (255, 240, 140, 255), 3))
+    save(ITEM, "raw_copper", speckles(noise("raw_copper", [(220, 130, 84, 255), (198, 112, 68, 255)]), "raw_copper", (220, 130, 84, 255), (245, 170, 120, 255), 3))
     save(ITEM, "diamond", noise("diamond_item", [(110, 230, 225, 255), (90, 210, 205, 255)]))
     save(ITEM, "emerald", noise("emerald_item", [(40, 200, 80, 255), (30, 175, 70, 255)]))
     save(ITEM, "stick", noise("stick_item", [(150, 110, 60, 255)]))
