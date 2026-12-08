@@ -185,8 +185,8 @@ public class ClientEvents {
      * their settings UI back to OFF.
      */
     private static void lockSmoothLighting(Minecraft mc) {
-        if (mc.options.ambientOcclusion.get()) {
-            mc.options.ambientOcclusion.set(false);
+        if (mc.options.ambientOcclusion().get()) {
+            mc.options.ambientOcclusion().set(false);
             mc.options.save();
         }
     }
