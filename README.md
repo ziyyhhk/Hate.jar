@@ -11,8 +11,8 @@ unease first, answers much later (if ever).
 
 ## Download (no local Gradle needed)
 
-1. Open the **Actions** tab → latest successful **Build Hate.jar** run.
-2. Download the **`Hate`** artifact → you get `Hate.jar`.
+1. Open the **Actions** tab → latest successful **Build Hate-1.0.0-forge.jar** run.
+2. Download the **`Hate`** artifact → you get `Hate-1.0.0-forge.jar`.
    (Or grab the ready-made jar from the Releases page.)
 3. Drop it in your `mods/` folder (Forge 1.20.1, Java 17). Done.
 
@@ -34,8 +34,10 @@ on your own PC.
   fell through to modern vanilla textures.)
   All bed textures are forced to the pack's **red** bed texture.
 - **Thicker fog** in the Overworld (linear fog now ends at 20 blocks).
-  Note: Sodium/Oculus/Embeddium replace vanilla fog rendering and can
-  ignore Forge's fog event — test fog without them.
+  Note: Sodium-family mods (Sodium, Oculus, Embeddium, Rubidium/Rubidium
+  Extra) replace vanilla fog rendering and ignore Forge's fog event —
+  test fog without them (the log line "thick fog applied" only appears
+  when the event actually fires).
 - **F3 refuses.** Pressing F3 (or F3+B) shows a fake OpenGL error in chat
   (styled like a real driver error, no mod name) and the debug
   overlay/hitboxes are forcibly cleared.
@@ -132,7 +134,8 @@ old/alpha presentation.
 
 ## Building locally (optional — CI does this for you)
 
-Requires JDK 17. `./gradlew build` → `build/libs/Hate-1.20.1-*.jar`.
+Requires JDK 17. `./gradlew build` → `build/libs/Hate-1.20.1-1.0.0.jar`
+(CI renames the download to `Hate-1.0.0-forge.jar`).
 
 Textures come from Mojang's Programmer Art pack merged under the bundled
 Golden Days pack (see `golden-days-credits.txt` for its credits) — there

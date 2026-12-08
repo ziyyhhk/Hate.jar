@@ -1,4 +1,4 @@
-name: Build Hate.jar
+name: Build Hate-1.0.0-forge.jar
 
 on:
   push:
@@ -25,15 +25,15 @@ jobs:
       - name: Build with Gradle (Forge 1.20.1)
         run: ./gradlew build --no-daemon --stacktrace
 
-      - name: Rename jar to Hate.jar
+      - name: Rename jar to Hate-1.0.0-forge.jar
         run: |
           mkdir -p dist
-          cp "$(find build/libs -name '*.jar' ! -name '*-sources.jar' | head -n 1)" dist/Hate.jar
+          cp "$(find build/libs -name '*.jar' ! -name '*-sources.jar' | head -n 1)" dist/Hate-1.0.0-forge.jar
           ls -lh dist/
 
-      - name: Upload Hate.jar artifact
+      - name: Upload Hate jar artifact
         uses: actions/upload-artifact@v4
         with:
           name: Hate
-          path: dist/Hate.jar
+          path: dist/Hate-1.0.0-forge.jar
           if-no-files-found: error
