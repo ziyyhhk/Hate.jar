@@ -43,6 +43,12 @@ public class RemoveBadFeaturesModifier implements BiomeModifier {
                 // no pink petals (the biome name still exists in /locate, but
                 // functionally it is an empty hills biome).
                 features.clear();
+                // Also kill the pink grass/foliage overrides (vanilla cherry
+                // grove forces 0xB6DB61) so even player-planted cherry
+                // saplings there grow in plains colours.
+                builder.getSpecialEffects()
+                        .grassColorOverride(0x91BD59)
+                        .foliageColorOverride(0x77AB2F);
             } else {
                 features.removeIf(holder -> isBad(holder.unwrapKey()
                         .map(key -> key.location().getPath()).orElse("")));
