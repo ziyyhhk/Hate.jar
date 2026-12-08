@@ -9190,5 +9190,26 @@
       "music/game/nuance1",
       "music/game/nuance2"
     ]
+  },
+  "entity.horse.hurt": {
+    "subtitle": "subtitles.entity.horse.hurt",
+    "sounds": [
+      {
+        "name": "mob/horse/hit1",
+        "preload": true
+      },
+      {
+        "name": "mob/horse/hit2",
+        "preload": true
+      },
+      {
+        "name": "mob/horse/hit3",
+        "preload": true
+      },
+      {
+        "name": "mob/horse/hit4",
+        "preload": true
+      }
+    ]
   }
 }

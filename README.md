@@ -34,10 +34,10 @@ on your own PC.
   fell through to modern vanilla textures.)
   All bed textures are forced to the pack's **red** bed texture.
 - **Thicker fog** in the Overworld (linear fog now ends at 20 blocks).
-  Note: Sodium-family mods (Sodium, Oculus, Embeddium, Rubidium/Rubidium
-  Extra) replace vanilla fog rendering and ignore Forge's fog event —
-  test fog without them (the log line "thick fog applied" only appears
-  when the event actually fires).
+  The handler tests `RenderFog.getMode()` (`FOG_TERRAIN`); v1.0.2 tested
+  `getType()`, which is the camera submersion type (NONE/WATER/LAVA), so
+  the event never matched and no fog was applied. Embeddium/Rubidium Extra
+  read the same `RenderSystem` fog values that the event writes.
 - **F3 refuses.** Pressing F3 (or F3+B) shows a fake OpenGL error in chat
   (styled like a real driver error, no mod name) and the debug
   overlay/hitboxes are forcibly cleared.
@@ -89,10 +89,11 @@ on your own PC.
     biome modifiers listed guessed feature IDs that don't exist in
     1.20.1; fixed in v0.3.0. The mod contains no files under
     `data/minecraft/worldgen/` and no mixins.)
-- **Every bed is a red bed.** Placed beds are recoloured red on the server
-  (both halves, silently with client-only block updates so the other half
-  doesn't break the bed), and all bed textures shipped in the jar are red, so even the
-  crafting/inventory preview is red.
+- **Every bed is a red bed.** All bed textures shipped in the jar are red,
+  so placed beds and crafting/inventory previews are red. The old server
+  block-swap is gone: it touched a live bed's other half and could break
+  the bed, and it was unnecessary because the red texture already covers
+  every bed colour. Vanilla bed placement is untouched.
 
 ### Known Phase 1 limits
 

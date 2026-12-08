@@ -4,15 +4,21 @@ import dev.ziyyhhk.forgive.Forgive;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.Level;
+import org.joml.Matrix4f;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
@@ -35,8 +41,8 @@ import java.lang.reflect.Field;
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
  *   <li>Fog in the Overworld is much thicker.</li>
- *   <li>Lightning is old-style: no visible bolt, just a screen flash
- *       (see ClientModEvents + lightningFlash below).</li>
+ *   <li>Lightning is old-style: a blocky white bolt plus a brief screen
+ *       flash (see ClientModEvents + lightningFlash below).</li>
  * </ul>
  * All sounds/music are the bundled Golden Days old sounds (see
  * assets/minecraft/sounds.json) — this mod synthesizes no audio.
@@ -144,14 +150,50 @@ public class ClientEvents {
             for (Entity entity : mc.level.entitiesForRendering()) {
                 if (entity instanceof LightningBolt
                         && entity.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
-                    lightningFlash = 0.85f;
+                    lightningFlash = 0.55f;
                     break;
                 }
             }
         }
         if (lightningFlash > 0.01f) {
-            lightningFlash *= 0.80f;
+            lightningFlash *= 0.55f;
         }
+    }
+
+    /**
+     * Old-style night: a dark blue veil drawn before the HUD, so the world
+     * gets properly dark at night while the hotbar/chat stay readable.
+     * Scaling the lightmap would need a mixin and fights Embeddium; this
+     * works with every renderer.
+     */
+    @SubscribeEvent
+    public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null) {
+            return;
+        }
+        if (mc.level.dimension() != Level.OVERWORLD) {
+            return;
+        }
+        long time = Math.floorMod(mc.level.getDayTime(), 24000L);
+        float night;
+        if (time < 12000L) {
+            night = 0.0f;
+        } else if (time < 13000L) {
+            night = (time - 12000L) / 1000.0f;
+        } else if (time < 22000L) {
+            night = 1.0f;
+        } else if (time < 23000L) {
+            night = 1.0f - (time - 22000L) / 1000.0f;
+        } else {
+            night = 0.0f;
+        }
+        if (night <= 0.01f) {
+            return;
+        }
+        int alpha = (int) (night * 0.42f * 255.0f);
+        var gui = event.getGuiGraphics();
+        gui.fill(0, 0, gui.guiWidth(), gui.guiHeight(), (alpha << 24) | 0x02040A);
     }
 
     @SubscribeEvent
@@ -233,8 +275,11 @@ public class ClientEvents {
         }
     }
 
-    // LOWEST so we run after other mods' fog handlers and win.
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    // LOWEST so we run after other mods' fog handlers and win. receiveCanceled
+    // keeps us alive if another mod cancelled the event first. The mode is
+    // FogMode (FOG_SKY/FOG_TERRAIN); getType() is the camera submersion type
+    // (NONE/WATER/LAVA), which is why the old string check never matched.
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public static void onRenderFog(ViewportEvent.RenderFog event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null || mc.player == null) {
@@ -243,7 +288,7 @@ public class ClientEvents {
         if (mc.level.dimension() != Level.OVERWORLD) {
             return;
         }
-        if (!event.getType().toString().toLowerCase().contains("terrain")) {
+        if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) {
             return;
         }
         event.setNearPlaneDistance(0.0f);
@@ -251,15 +296,15 @@ public class ClientEvents {
         event.setCanceled(true);
         if (!fogLogged) {
             fogLogged = true;
-            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 20). "
-                    + "Note: Sodium/Oculus/Embeddium replace vanilla fog rendering and may ignore this event.");
+            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 20)");
         }
     }
 
     /**
-     * Old lightning: the bolt entity renders nothing (alpha-era strikes
-     * were just a flash + thunder, no visible jagged bolt). The flash
-     * itself is drawn in onRenderGuiPost from lightningFlash.
+     * Old lightning: a solid white, stepped zig-zag instead of the modern
+     * thin translucent ribbon. Each segment is a pair of crossed quads
+     * with quarter-block quantised offsets, so the bolt looks blocky from
+     * every angle. The screen flash still comes from onRenderGuiPost.
      */
     @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
@@ -270,12 +315,58 @@ public class ClientEvents {
                         @Override
                         public void render(LightningBolt entity, float yaw, float partial,
                                            PoseStack stack, MultiBufferSource buffer, int light) {
-                            // Intentionally invisible: old lightning = flash only.
+                            RandomSource random = RandomSource.create(entity.seed);
+                            float[] xs = new float[9];
+                            float[] zs = new float[9];
+                            float x = 0.0f;
+                            float z = 0.0f;
+                            for (int i = 0; i < 9; i++) {
+                                xs[i] = x;
+                                zs[i] = z;
+                                x += (random.nextInt(9) - 4) * 0.5f;
+                                z += (random.nextInt(9) - 4) * 0.5f;
+                                // Quarter-block steps: deliberately not smooth.
+                                x = Math.round(x * 4.0f) / 4.0f;
+                                z = Math.round(z * 4.0f) / 4.0f;
+                            }
+
+                            VertexConsumer vc = buffer.getBuffer(RenderType.lightning());
+                            Matrix4f matrix = stack.last().pose();
+                            float width = 0.35f;
+                            for (int i = 0; i < 8; i++) {
+                                float y0 = i * 16.0f;
+                                float y1 = y0 + 16.0f;
+                                float x0 = xs[i];
+                                float z0 = zs[i];
+                                float x1 = xs[i + 1];
+                                float z1 = zs[i + 1];
+                                // Two crossed ribbons, both windings, so the
+                                // bolt stays visible from any camera angle.
+                                quad(vc, matrix, x0 - width, y0, z0, x0 + width, y0, z0,
+                                        x1 + width, y1, z1, x1 - width, y1, z1);
+                                quad(vc, matrix, x0 + width, y0, z0, x0 - width, y0, z0,
+                                        x1 - width, y1, z1, x1 + width, y1, z1);
+                                quad(vc, matrix, x0, y0, z0 - width, x0, y0, z0 + width,
+                                        x1, y1, z1 + width, x1, y1, z1 - width);
+                                quad(vc, matrix, x0, y0, z0 + width, x0, y0, z0 - width,
+                                        x1, y1, z1 - width, x1, y1, z1 + width);
+                            }
+                        }
+
+                        private void quad(VertexConsumer vc, Matrix4f matrix,
+                                          float ax, float ay, float az,
+                                          float bx, float by, float bz,
+                                          float cx, float cy, float cz,
+                                          float dx, float dy, float dz) {
+                            vc.vertex(matrix, ax, ay, az).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
+                            vc.vertex(matrix, bx, by, bz).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
+                            vc.vertex(matrix, cx, cy, cz).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
+                            vc.vertex(matrix, dx, dy, dz).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
                         }
 
                         @Override
                         public net.minecraft.resources.ResourceLocation getTextureLocation(LightningBolt entity) {
-                            return null;
+                            return TextureAtlas.LOCATION_BLOCKS;
                         }
                     });
         }
