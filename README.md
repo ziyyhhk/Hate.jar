@@ -96,6 +96,21 @@ on your own PC.
   loader/version misbehaves.
 - Grass/flower changes apply to newly generated chunks; they are feature
   removals, not count reductions, until Phase 2.
+- Particles: explosion (old `explosion_old_*`), crit/enchanted-hit, sweep
+  and crying-obsidian drips use old textures. Generic/smoke/flame/heart/
+  villager/portal/splash/lava particles have no old texture in Golden Days
+  or Programmer Art (audited — pack subfolders included), so they fall
+  back to vanilla. Nothing is fabricated for them.
+- Entities: texture-only mobs (pig, sheep, chicken, creeper, spider,
+  enderman, villager…) are fully old. Zombie/skeleton/cow/armor-stand etc.
+  get their old *shapes* from Golden Days' OptiFine CEM (`.jem`) models —
+  bundled under `assets/minecraft/optifine/` — which vanilla Forge ignores
+  (modern shape + old texture) but OptiFine/EMF users will see. Mobs with
+  no old texture anywhere in either pack (allay, bee, axolotl, warden,
+  dolphin, silverfish, sniffer, strider, turtle, armadillo, ravager,
+  salmon/tropical-fish entities) fall back to vanilla.
+- Disable other resource packs when testing: user packs override mod
+  textures/sounds, which can make the game look/sound modern again.
 
 ## Roadmap (slow on purpose)
 
