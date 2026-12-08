@@ -1,4 +1,4 @@
-# Forgve.jar
+# Hate.jar
 
 An original Minecraft **1.20.1 Forge** ARG-horror mod. Built slowly, on purpose:
 unease first, answers much later (if ever).
@@ -11,8 +11,8 @@ unease first, answers much later (if ever).
 
 ## Download (no local Gradle needed)
 
-1. Open the **Actions** tab → latest successful **Build Forgve.jar** run.
-2. Download the **`Forgve`** artifact → you get `Forgve.jar`.
+1. Open the **Actions** tab → latest successful **Build Hate.jar** run.
+2. Download the **`Hate`** artifact → you get `Hate.jar`.
    (Or grab the ready-made jar from the Releases page.)
 3. Drop it in your `mods/` folder (Forge 1.20.1, Java 17). Done.
 
@@ -38,13 +38,13 @@ on your own PC.
 - **Old sounds — everything.** Golden Days' old sound set ships too:
   its `sounds.json` remaps hundreds of events to alpha-era files
   (hurt → old `hit`, steps/digs per material, doors, chests, splashes…).
-  Forgve additionally remaps the events the pack left modern — explosions
+  Hate additionally remaps the events the pack left modern — explosions
   and generic explode → old `explode1-4`, arrow shoot → old `bow`,
   arrow hit/hit_ground → old `bowhit1-4`, TNT primed → old `ignite`,
   cow/skeleton/slime → their old mob sounds — and synthesizes the few
   files the pack references but doesn't ship (`random/pop`, `random/click`,
   `random/glass1-3`, thunder). Music falls back to the vanilla catalog
-  (the classic C418 calm/menu tracks are the old songs), plus Forgve's own
+  (the classic C418 calm/menu tracks are the old songs), plus Hate's own
   synthesized ambience/music-box that drifts in occasionally
   (`tools/generate_sounds.py`).
 - **World generation, quietly wrong:**
@@ -56,9 +56,15 @@ on your own PC.
   - Flowers never generate.
   - Tall grass and short-grass patches never generate (bone meal still
     works; sparse custom patches are a Phase 2 datapack task).
-    Implemented as Forge **Biome Modifier** datapacks
-    (`data/forgive/forge/biome_modifier/`) — in 1.20.1-style Forge the old
-    `BiomeLoadingEvent` no longer exists.
+    Implemented as a **code** Forge biome modifier
+    (`RemoveBadFeaturesModifier`, datapack type
+    `forgive:remove_bad_features`) that pattern-matches the actual placed
+    feature holders of each biome at load time — it references no feature
+    IDs in JSON. (v0.2.0 crashed the Create World screen with
+    "Unbound values in registry … placed_feature" because its datapack
+    biome modifiers listed guessed feature IDs that don't exist in
+    1.20.1; fixed in v0.3.0. The mod contains no files under
+    `data/minecraft/worldgen/` and no mixins.)
 - **Every bed is a red bed.** Placed beds are recoloured red on the server
   (both halves), and all bed textures shipped in the jar are red, so even the
   crafting/inventory preview is red.
@@ -91,12 +97,12 @@ old/alpha presentation.
 
 ## Building locally (optional — CI does this for you)
 
-Requires JDK 17. `./gradlew build` → `build/libs/Forgve-1.20.1-*.jar`.
+Requires JDK 17. `./gradlew build` → `build/libs/Hate-1.20.1-*.jar`.
 
 Textures/sounds come from the bundled Golden Days pack (see
 `golden-days-credits.txt` for its credits) — there is no texture generator.
 `python tools/generate_sounds.py` (Python 3 + ffmpeg) only regenerates
-Forgve's own three custom sounds (ambience, music box, error blip).
+Hate's own three custom sounds (ambience, music box, error blip).
 
 ## License
 
