@@ -3,12 +3,20 @@ package dev.ziyyhhk.forgive.client;
 import dev.ziyyhhk.forgive.Forgive;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
@@ -27,6 +35,8 @@ import java.lang.reflect.Field;
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
  *   <li>Fog in the Overworld is much thicker.</li>
+ *   <li>Lightning is old-style: no visible bolt, just a screen flash
+ *       (see ClientModEvents + lightningFlash below).</li>
  * </ul>
  * All sounds/music are the bundled Golden Days old sounds (see
  * assets/minecraft/sounds.json) — this mod synthesizes no audio.
@@ -54,6 +64,8 @@ public class ClientEvents {
     private static int errorIndex = 0;
     private static long lastErrorMs = 0L;
     private static boolean fogLogged = false;
+    private static float lightningFlash = 0.0f;
+    private static int clientTickCount = 0;
     // Cached reflection resolve for the debug overlay (see resetDebugFlags).
     // Resolving getDeclaredFields() scans on Minecraft/Gui every tick was
     // pointless churn; we resolve once and then only touch a few booleans.
@@ -124,6 +136,36 @@ public class ClientEvents {
         }
 
         resetDebugFlags(mc);
+
+        // Old lightning: watch for bolt entities nearby (cheap: every
+        // 5th tick, rendered entities only) and flash the screen.
+        clientTickCount++;
+        if (clientTickCount % 5 == 0) {
+            for (Entity entity : mc.level.entitiesForRendering()) {
+                if (entity instanceof LightningBolt
+                        && entity.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
+                    lightningFlash = 0.85f;
+                    break;
+                }
+            }
+        }
+        if (lightningFlash > 0.01f) {
+            lightningFlash *= 0.80f;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderGuiPost(RenderGuiEvent.Post event) {
+        if (lightningFlash < 0.02f) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.player == null) {
+            return;
+        }
+        var gui = event.getGuiGraphics();
+        int alpha = (int) (lightningFlash * 255.0f);
+        gui.fill(0, 0, gui.guiWidth(), gui.guiHeight(), (alpha << 24) | 0xFFFFFF);
     }
 
     /**
@@ -211,6 +253,31 @@ public class ClientEvents {
             fogLogged = true;
             Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 20). "
                     + "Note: Sodium/Oculus/Embeddium replace vanilla fog rendering and may ignore this event.");
+        }
+    }
+
+    /**
+     * Old lightning: the bolt entity renders nothing (alpha-era strikes
+     * were just a flash + thunder, no visible jagged bolt). The flash
+     * itself is drawn in onRenderGuiPost from lightningFlash.
+     */
+    @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+    public static class ClientModEvents {
+        @SubscribeEvent
+        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, context ->
+                    new EntityRenderer<LightningBolt>(context) {
+                        @Override
+                        public void render(LightningBolt entity, float yaw, float partial,
+                                           PoseStack stack, MultiBufferSource buffer, int light) {
+                            // Intentionally invisible: old lightning = flash only.
+                        }
+
+                        @Override
+                        public net.minecraft.resources.ResourceLocation getTextureLocation(LightningBolt entity) {
+                            return null;
+                        }
+                    });
         }
     }
 }

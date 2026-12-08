@@ -63,19 +63,13 @@
   "_common.door.close": {
     "replace": true,
     "sounds": [
-      {
-        "name": "_common.door.close",
-        "type": "event"
-      }
+      "random/door_close"
     ]
   },
   "_common.door.open": {
     "replace": true,
     "sounds": [
-      {
-        "name": "_common.door.open",
-        "type": "event"
-      }
+      "random/door_open"
     ]
   },
   "_common.glass.break": {
