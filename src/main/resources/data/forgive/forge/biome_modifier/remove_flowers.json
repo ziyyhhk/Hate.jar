@@ -1,0 +1,31 @@
+{
+  "type": "forge:remove_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": [
+    "minecraft:flower_plains",
+    "minecraft:flower_forest",
+    "minecraft:flower_meadow",
+    "minecraft:flower_swamp",
+    "minecraft:flower_cherry_grove",
+    "minecraft:flower_mountain",
+    "minecraft:flower_taiga",
+    "minecraft:flower_windswept_hills",
+    "minecraft:wildflowers",
+    "minecraft:flower_wildflowers",
+    "minecraft:patch_flower_meadow",
+    "minecraft:patch_flower_forest",
+    "minecraft:patch_flower_plains",
+    "minecraft:patch_flower_swamp",
+    "minecraft:patch_flower_cherry_grove",
+    "minecraft:patch_flower_mountain",
+    "minecraft:patch_flower_taiga",
+    "minecraft:patch_sunflower",
+    "minecraft:patch_lilac",
+    "minecraft:patch_rose_bush",
+    "minecraft:patch_peony",
+    "minecraft:patch_pitcher_plant"
+  ],
+  "steps": [
+    "vegetal_decoration"
+  ]
+}

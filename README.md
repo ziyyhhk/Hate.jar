@@ -36,8 +36,11 @@ on your own PC.
     (20 ticks / 10 ticks). Coal, redstone, lapis, diamond and emerald keep
     their vanilla drops so progression still works.
   - Flowers never generate.
-  - Tall grass never generates; short grass only remains in plains
-    (sparse custom patches are a Phase 2 datapack task).
+  - Tall grass and short-grass patches never generate (bone meal still
+    works; sparse custom patches are a Phase 2 datapack task).
+    Implemented as Forge **Biome Modifier** datapacks
+    (`data/forgive/forge/biome_modifier/`) — in 1.20.1-style Forge the old
+    `BiomeLoadingEvent` no longer exists.
 - **Every bed is a red bed.** Placed beds are recoloured red on the server
   (both halves), and all bed textures shipped in the jar are red, so even the
   crafting/inventory preview is red.
