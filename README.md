@@ -25,14 +25,20 @@ on your own PC.
   (by PoeticRainbow, pack_format 15 = 1.20.1) ships inside the mod:
   2,000+ block/item/gui/entity textures, models and blockstates, so the
   whole game (blocks, items, GUI, entity skins) looks old, not just terrain.
-  Golden Days is designed to sit over Programmer Art; any texture it doesn't
-  cover falls back to vanilla, and enabling the built-in Programmer Art pack
-  fills those gaps with old-style art too (user packs override mod textures,
-  so Programmer Art would win where both exist — still old either way).
+  Golden Days is an overlay meant to sit over **Programmer Art**, so the
+  real Programmer Art pack (Mojang's own 1.20.1 object
+  `minecraft/resourcepacks/programmer_art.zip`, 952 files) is merged into
+  the jar *under* Golden Days — that layering is what makes wood, grass,
+  items and the inventory GUI actually look old instead of half-modern.
+  (v0.2.0–0.3.0 shipped Golden Days alone, so anything it only tweaks
+  fell through to modern vanilla textures.)
   All bed textures are forced to the pack's **red** bed texture.
 - **Thicker fog** in the Overworld (linear fog now ends at 20 blocks).
-- **F3 refuses.** Pressing F3 (or F3+B) shows a fake OpenGL error in chat,
-  plays a corrupted blip, and the debug overlay/hitboxes are forcibly cleared.
+  Note: Sodium/Oculus/Embeddium replace vanilla fog rendering and can
+  ignore Forge's fog event — test fog without them.
+- **F3 refuses.** Pressing F3 (or F3+B) shows a fake OpenGL error in chat
+  (styled like a real driver error, no mod name) and the debug
+  overlay/hitboxes are forcibly cleared.
 - **F5 refuses.** Third-person camera is forced back to first person with the
   same fake error.
 - **Old sounds — everything.** Golden Days' old sound set ships too:
@@ -41,12 +47,13 @@ on your own PC.
   Hate additionally remaps the events the pack left modern — explosions
   and generic explode → old `explode1-4`, arrow shoot → old `bow`,
   arrow hit/hit_ground → old `bowhit1-4`, TNT primed → old `ignite`,
-  cow/skeleton/slime → their old mob sounds — and synthesizes the few
-  files the pack references but doesn't ship (`random/pop`, `random/click`,
-  `random/glass1-3`, thunder). Music falls back to the vanilla catalog
-  (the classic C418 calm/menu tracks are the old songs), plus Hate's own
-  synthesized ambience/music-box that drifts in occasionally
-  (`tools/generate_sounds.py`).
+  cow/skeleton/slime → their old mob sounds. Files the pack references
+  but doesn't ship (`random/pop`, `random/click`, `random/glass1-3`)
+  resolve to the real legacy files Mojang still ships in vanilla assets.
+  **Music is restricted to the classic catalog:** menu = `menu1–4` only,
+  in-game = `calm1–3, hal1–4, piano1–3, nuance1–2` only (the pre-1.14
+  C418 tracks) — no Pale Garden / 1.21+ tracks, no synthesized songs.
+  This mod synthesizes no audio at all.
 - **World generation, quietly wrong:**
   - Copper ore never generates.
   - Iron, gold and copper ore drop the **ore block itself** (old-style), and
@@ -54,6 +61,9 @@ on your own PC.
     (20 ticks / 10 ticks). Coal, redstone, lapis, diamond and emerald keep
     their vanilla drops so progression still works.
   - Flowers never generate.
+  - Cherry grove is gone: all of its vegetal features (cherry trees,
+    flowers, grass, petals) are stripped — no pink trees anywhere.
+    (The biome name still exists for `/locate`, but generates empty.)
   - Tall grass and short-grass patches never generate (bone meal still
     works; sparse custom patches are a Phase 2 datapack task).
     Implemented as a **code** Forge biome modifier
@@ -99,10 +109,10 @@ old/alpha presentation.
 
 Requires JDK 17. `./gradlew build` → `build/libs/Hate-1.20.1-*.jar`.
 
-Textures/sounds come from the bundled Golden Days pack (see
-`golden-days-credits.txt` for its credits) — there is no texture generator.
-`python tools/generate_sounds.py` (Python 3 + ffmpeg) only regenerates
-Hate's own three custom sounds (ambience, music box, error blip).
+Textures come from Mojang's Programmer Art pack merged under the bundled
+Golden Days pack (see `golden-days-credits.txt` for its credits) — there
+are no texture or sound generators in this repo and the mod synthesizes
+no audio.
 
 ## License
 

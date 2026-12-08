@@ -9027,139 +9027,27 @@
   "music.game": {
     "replace": true,
     "sounds": [
-      {
-        "name": "music/game/calm1",
-        "stream": true
-      },
-      {
-        "name": "music/game/minecraft",
-        "stream": true
-      },
-      {
-        "name": "music/game/calm2",
-        "stream": true
-      },
-      {
-        "name": "music/game/clark",
-        "stream": true
-      },
-      {
-        "name": "music/game/calm3",
-        "stream": true
-      },
-      {
-        "name": "music/game/sweden",
-        "stream": true
-      },
-      {
-        "name": "music/game/hal1",
-        "stream": true
-      },
-      {
-        "name": "music/game/subwoofer_lullaby",
-        "stream": true
-      },
-      {
-        "name": "music/game/hal2",
-        "stream": true
-      },
-      {
-        "name": "music/game/living_mice",
-        "stream": true
-      },
-      {
-        "name": "music/game/hal3",
-        "stream": true
-      },
-      {
-        "name": "music/game/haggstrom",
-        "stream": true
-      },
-      {
-        "name": "music/game/hal4",
-        "stream": true
-      },
-      {
-        "name": "music/game/danny",
-        "stream": true
-      },
-      {
-        "name": "music/game/nuance1",
-        "stream": true
-      },
-      {
-        "name": "music/game/key",
-        "stream": true
-      },
-      {
-        "name": "music/game/nuance2",
-        "stream": true
-      },
-      {
-        "name": "music/game/oxygene",
-        "stream": true
-      },
-      {
-        "name": "music/game/piano1",
-        "stream": true
-      },
-      {
-        "name": "music/game/dry_hands",
-        "stream": true
-      },
-      {
-        "name": "music/game/piano2",
-        "stream": true
-      },
-      {
-        "name": "music/game/wet_hands",
-        "stream": true
-      },
-      {
-        "name": "music/game/piano3",
-        "stream": true
-      },
-      {
-        "name": "music/game/mice_on_venus",
-        "stream": true
-      }
+      "music/game/calm1",
+      "music/game/calm2",
+      "music/game/calm3",
+      "music/game/hal1",
+      "music/game/hal2",
+      "music/game/hal3",
+      "music/game/hal4",
+      "music/game/piano1",
+      "music/game/piano2",
+      "music/game/piano3",
+      "music/game/nuance1",
+      "music/game/nuance2"
     ]
   },
   "music.menu": {
     "replace": true,
     "sounds": [
-      {
-        "name": "music/menu/menu1",
-        "stream": true
-      },
-      {
-        "name": "music/menu/mutation",
-        "stream": true
-      },
-      {
-        "name": "music/menu/menu2",
-        "stream": true
-      },
-      {
-        "name": "music/menu/moog_city_2",
-        "stream": true
-      },
-      {
-        "name": "music/menu/menu3",
-        "stream": true
-      },
-      {
-        "name": "music/menu/beginning_2",
-        "stream": true
-      },
-      {
-        "name": "music/menu/menu4",
-        "stream": true
-      },
-      {
-        "name": "music/menu/floating_trees",
-        "stream": true
-      }
+      "music/menu/menu1",
+      "music/menu/menu2",
+      "music/menu/menu3",
+      "music/menu/menu4"
     ]
   },
   "music.nether": {
@@ -9528,14 +9416,6 @@
         "name": "fire/ignite",
         "pitch": 0.85
       }
-    ]
-  },
-  "entity.lightning_bolt.thunder": {
-    "replace": true,
-    "sounds": [
-      "entity/lightning_bolt/thunder1",
-      "entity/lightning_bolt/thunder2",
-      "entity/lightning_bolt/thunder3"
     ]
   },
   "ui.button.click": {

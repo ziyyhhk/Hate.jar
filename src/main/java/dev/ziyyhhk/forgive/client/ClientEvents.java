@@ -1,12 +1,10 @@
 package dev.ziyyhhk.forgive.client;
 
 import dev.ziyyhhk.forgive.Forgive;
-import dev.ziyyhhk.forgive.common.ModSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
@@ -20,7 +18,6 @@ import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
-import java.util.Random;
 
 /**
  * Client-side Phase 1 behaviour:
@@ -30,8 +27,9 @@ import java.util.Random;
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
  *   <li>Fog in the Overworld is much thicker.</li>
- *   <li>Occasionally, the old synthesized ambience/music-box plays.</li>
  * </ul>
+ * All sounds/music are the bundled Golden Days old sounds (see
+ * assets/minecraft/sounds.json) — this mod synthesizes no audio.
  * Verified against Forge 1.20.1: InputEvent.Key is NOT cancelable there,
  * EntityViewRenderFogEvent does not exist yet (ViewportEvent.RenderFog is
  * the 1.20.1 class), and the debug overlay is a VanillaGuiOverlay.
@@ -39,22 +37,23 @@ import java.util.Random;
 @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public class ClientEvents {
 
+    // Deliberately look like real driver errors printed by the client
+    // itself — no mod name in the prefix.
     private static final String[] DEBUG_ERRORS = {
-            "[Forgive] OpenGL Error 1282: invalid operation",
-            "[Forgive] GL_INVALID_OPERATION: debug overlay unavailable (0x0502)",
-            "[Forgive] ERROR 1286: render state cannot be queried right now",
-            "[Forgive] OpenGL: failed to create debug context"
+            "[OpenGL] Error 1282: invalid operation",
+            "GL_INVALID_OPERATION: debug overlay unavailable (0x0502)",
+            "[OpenGL] ERROR 1286: render state cannot be queried right now",
+            "OpenGL: failed to create debug context"
     };
     private static final String[] CAMERA_ERRORS = {
-            "[Forgive] OpenGL Error 1282: invalid operation (camera)",
-            "[Forgive] GL_INVALID_OPERATION: camera mode rejected (0x0502)",
-            "[Forgive] render queue desynchronised — camera reset"
+            "[OpenGL] Error 1282: invalid operation (camera)",
+            "GL_INVALID_OPERATION: camera mode rejected (0x0502)",
+            "[OpenGL] render queue desynchronised — camera reset"
     };
 
-    private static final Random RANDOM = new Random();
     private static int errorIndex = 0;
     private static long lastErrorMs = 0L;
-    private static long nextAmbienceMs = Util.getMillis() + 30_000L;
+    private static boolean fogLogged = false;
 
     private static void fakeError(Minecraft mc, String[] pool) {
         long now = Util.getMillis();
@@ -67,7 +66,6 @@ public class ClientEvents {
             mc.player.displayClientMessage(
                     Component.literal(message).withStyle(ChatFormatting.DARK_RED), false);
         }
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.ERROR_BLIP.get(), 1.0f));
         Forgive.LOGGER.warn("[Forgive] refused a debug/camera key: {}", message);
     }
 
@@ -91,7 +89,7 @@ public class ClientEvents {
     public static void hideDebugOverlay(RenderGuiOverlayEvent.Pre event) {
         // VanillaGuiOverlay debug constant name differs across versions
         // (DEBUG / DEBUG_TEXT); match by name instead of guessing the field.
-        if (event.getOverlay().toString().contains("DEBUG")) {
+        if (event.getOverlay().toString().toLowerCase().contains("debug")) {
             event.setCanceled(true);
         }
     }
@@ -113,16 +111,6 @@ public class ClientEvents {
         }
 
         resetDebugFlags(mc);
-
-        long now = Util.getMillis();
-        if (now >= nextAmbienceMs) {
-            nextAmbienceMs = now + 45_000L + RANDOM.nextInt(75_000);
-            if (RANDOM.nextInt(100) < 30) {
-                mc.getSoundManager().play(SimpleSoundInstance.forMusic(ModSounds.OLD_MUSIC_BOX.get()));
-            } else {
-                mc.getSoundManager().play(SimpleSoundInstance.forMusic(ModSounds.OLD_AMBIENCE.get()));
-            }
-        }
     }
 
     /**
@@ -138,19 +126,23 @@ public class ClientEvents {
                 if (holder == null) {
                     continue;
                 }
-                for (Field field : holder.getClass().getDeclaredFields()) {
-                    if (!field.getType().getSimpleName().equals("DebugScreenOverlay")) {
-                        continue;
-                    }
-                    field.setAccessible(true);
-                    Object overlay = field.get(holder);
-                    if (overlay == null) {
-                        continue;
-                    }
-                    for (Field flag : overlay.getClass().getDeclaredFields()) {
-                        if (flag.getType() == boolean.class) {
-                            flag.setAccessible(true);
-                            flag.setBoolean(overlay, false);
+                for (Class<?> clazz = holder.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
+                    for (Field field : clazz.getDeclaredFields()) {
+                        if (!field.getType().getSimpleName().equals("DebugScreenOverlay")) {
+                            continue;
+                        }
+                        field.setAccessible(true);
+                        Object overlay = field.get(holder);
+                        if (overlay == null) {
+                            continue;
+                        }
+                        for (Class<?> oc = overlay.getClass(); oc != null && oc != Object.class; oc = oc.getSuperclass()) {
+                            for (Field flag : oc.getDeclaredFields()) {
+                                if (flag.getType() == boolean.class) {
+                                    flag.setAccessible(true);
+                                    flag.setBoolean(overlay, false);
+                                }
+                            }
                         }
                     }
                 }
@@ -169,11 +161,16 @@ public class ClientEvents {
         if (mc.level.dimension() != Level.OVERWORLD) {
             return;
         }
-        if (!"TERRAIN".equals(event.getType().toString())) {
+        if (!event.getType().toString().toLowerCase().contains("terrain")) {
             return;
         }
         event.setNearPlaneDistance(0.0f);
         event.setFarPlaneDistance(20.0f);
         event.setCanceled(true);
+        if (!fogLogged) {
+            fogLogged = true;
+            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 20). "
+                    + "Note: Sodium/Oculus/Embeddium replace vanilla fog rendering and may ignore this event.");
+        }
     }
 }

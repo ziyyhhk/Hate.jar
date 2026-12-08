@@ -32,12 +32,21 @@ public class RemoveBadFeaturesModifier implements BiomeModifier {
     @Override
     public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
         var generation = builder.getGenerationSettings();
+        String biomePath = biome.unwrapKey().map(key -> key.location().getPath()).orElse("");
         int removed = 0;
         for (GenerationStep.Decoration step : GenerationStep.Decoration.values()) {
             var features = generation.getFeatures(step);
             int before = features.size();
-            features.removeIf(holder -> isBad(holder.unwrapKey()
-                    .map(key -> key.location().getPath()).orElse("")));
+            if (biomePath.equals("cherry_grove")
+                    && step == GenerationStep.Decoration.VEGETAL_DECORATION) {
+                // Cherry grove is gone: no cherry trees, no flowers, no grass,
+                // no pink petals (the biome name still exists in /locate, but
+                // functionally it is an empty hills biome).
+                features.clear();
+            } else {
+                features.removeIf(holder -> isBad(holder.unwrapKey()
+                        .map(key -> key.location().getPath()).orElse("")));
+            }
             removed += before - features.size();
         }
         if (removed > 0) {

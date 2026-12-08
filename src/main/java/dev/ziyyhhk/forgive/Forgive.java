@@ -2,7 +2,6 @@ package dev.ziyyhhk.forgive;
 
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
-import dev.ziyyhhk.forgive.common.ModSounds;
 import dev.ziyyhhk.forgive.common.RemoveBadFeaturesModifier;
 import net.minecraftforge.common.world.BiomeModifier;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -28,7 +27,6 @@ public class Forgive {
 
     public Forgive() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
-        ModSounds.SOUNDS.register(modBus);
         BIOME_SERIALIZERS.register(modBus);
         LOGGER.info("[Forgive] loaded. do not look directly at it.");
     }
