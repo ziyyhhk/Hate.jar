@@ -1,0 +1,6 @@
+{
+  "__comment__": "This file must load before others or else leaves will turn blue.",
+  "targets": [".*"],
+  "grass_color_modifier": "none",
+  "priority": 10
+}

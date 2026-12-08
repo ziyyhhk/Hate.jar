@@ -1,0 +1,24 @@
+{
+  "gui_light": "front",
+  "parent": "item/generated",
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [-60, 90, 25],
+      "translation": [3.13, 3.2, 0.13],
+      "scale": [0.68, 0.68, 0.68]
+    },
+    "firstperson_lefthand": {
+      "rotation": [-60, 90, 115],
+      "translation": [3.13, 3.2, 0.13],
+      "scale": [0.68, 0.68, 0.68]
+    },
+    "thirdperson_righthand": {
+      "rotation": [5, 270, -40],
+      "translation": [0, -1, 2]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [5, -270, 40],
+      "translation": [0, -1, 2]
+    }
+  }
+}

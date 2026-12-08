@@ -1,0 +1,38 @@
+{
+  "parent": "builtin/entity",
+  "textures": {"particle": "block/oak_planks"},
+  "gui_light": "front",
+  "overrides": [
+    {"predicate": {"blocking": 1}, "model": "item/shield_blocking"}
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [0, 90, 0],
+      "translation": [10, 6, -4]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0, 90, 0],
+      "translation": [10, 6, 12]
+    },
+    "firstperson_righthand": {
+      "rotation": [147.69, 81.02, -169.26],
+      "translation": [13.5, -2, -18.25]
+    },
+    "firstperson_lefthand": {
+      "rotation": [147.69, 81.02, -169.26],
+      "translation": [17.5, 2.75, -4.75]
+    },
+    "ground": {"translation": [2, 4, 2], "scale": [0.25, 0.25, 0.25]},
+    "gui": {
+      "rotation": [30, 45, 0],
+      "translation": [6.25, 4.75, 0],
+      "scale": [0.65, 0.65, 0.65]
+    },
+    "head": {"rotation": [0, 180, 0], "translation": [-8, -7.5, -14.5]},
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "translation": [-4.5, 4.5, -5],
+      "scale": [0.55, 0.55, 0.55]
+    }
+  }
+}

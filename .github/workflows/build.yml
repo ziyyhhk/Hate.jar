@@ -1,4 +1,4 @@
-name: Build Forgive.jar
+name: Build Forgve.jar
 
 on:
   push:
@@ -25,15 +25,15 @@ jobs:
       - name: Build with Gradle (Forge 1.20.1)
         run: ./gradlew build --no-daemon --stacktrace
 
-      - name: Rename jar to Forgive.jar
+      - name: Rename jar to Forgve.jar
         run: |
           mkdir -p dist
-          cp "$(find build/libs -name '*.jar' ! -name '*-sources.jar' | head -n 1)" dist/Forgive.jar
+          cp "$(find build/libs -name '*.jar' ! -name '*-sources.jar' | head -n 1)" dist/Forgve.jar
           ls -lh dist/
 
-      - name: Upload Forgive.jar artifact
+      - name: Upload Forgve.jar artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Forgive
-          path: dist/Forgive.jar
+          name: Forgve
+          path: dist/Forgve.jar
           if-no-files-found: error
