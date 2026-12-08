@@ -7,12 +7,15 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -24,6 +27,7 @@ import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -32,17 +36,21 @@ import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 
 /**
- * Client-side Phase 1 behaviour:
+ * Client-side behaviour:
  * <ul>
  *   <li>F3 (debug screen, incl. F3+B hitboxes) refuses to open — a fake
  *       OpenGL error appears in chat instead.</li>
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
- *   <li>Fog in the Overworld is much thicker.</li>
+ *   <li>Fog in the Overworld is much thicker (terrain ends at 35).</li>
  *   <li>Lightning is old-style: a blocky white bolt plus a brief screen
  *       flash (see ClientModEvents + lightningFlash below).</li>
+ *   <li>Smooth Lighting is forced off, and master/music volume can never
+ *       be muted.</li>
+ *   <li>Phase 2 events are triggered with /hate events &lt;name&gt;.</li>
  * </ul>
  * All sounds/music are the bundled Golden Days old sounds (see
  * assets/minecraft/sounds.json) — this mod synthesizes no audio.
@@ -122,7 +130,18 @@ public class ClientEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.player == null || mc.level == null) {
+        if (mc == null) {
+            return;
+        }
+        if (event.phase == TickEvent.Phase.END) {
+            // These apply in-game and in menus: the options themselves are
+            // locked, not just during gameplay.
+            lockSmoothLighting(mc);
+            lockVolumes(mc);
+            slowMusic(mc);
+            WindowShakeEvent.update();
+        }
+        if (mc.player == null || mc.level == null) {
             return;
         }
         if (event.phase == TickEvent.Phase.START) {
@@ -161,6 +180,109 @@ public class ClientEvents {
     }
 
     /**
+     * Smooth Lighting is forced off: old chunks were flat-shaded. Sodium /
+     * Embeddium's toggle reads the vanilla option live, so this also flips
+     * their settings UI back to OFF.
+     */
+    private static void lockSmoothLighting(Minecraft mc) {
+        if (mc.options.ambientOcclusion.get()) {
+            mc.options.ambientOcclusion.set(false);
+            mc.options.save();
+        }
+    }
+
+    private static double lastMasterVolume = -1.0;
+    private static double lastMusicVolume = -1.0;
+
+    /**
+     * Master and music volume can be lowered but never muted. If a slider
+     * lands on 0, restore the last audible value (or 1.0 if the game was
+     * started muted).
+     */
+    private static void lockVolumes(Minecraft mc) {
+        lastMasterVolume = lockVolume(mc, SoundSource.MASTER, lastMasterVolume);
+        lastMusicVolume = lockVolume(mc, SoundSource.MUSIC, lastMusicVolume);
+    }
+
+    private static double lockVolume(Minecraft mc, SoundSource source, double last) {
+        double current = mc.options.getSoundSourceVolume(source);
+        if (current > 0.001) {
+            return current;
+        }
+        double restore = last > 0.001 ? last : 1.0;
+        mc.options.getSoundSourceOptionInstance(source).set(restore);
+        mc.options.save();
+        return restore;
+    }
+
+    private static Field musicDelayField = null;
+    private static Field musicInstanceField = null;
+    private static boolean musicReflectionResolved = false;
+    private static boolean lastMusicPlaying = false;
+
+    /**
+     * The classic catalog is already occasional, but vanilla still restarts
+     * menu music every few seconds and game music every 10-20 minutes.
+     * Triple the gap after each song (minimum 5 minutes, maximum 1 hour) so
+     * music never feels like a constant soundtrack.
+     */
+    private static void slowMusic(Minecraft mc) {
+        MusicManager manager = mc.getMusicManager();
+        if (manager == null) {
+            return;
+        }
+        try {
+            if (!musicReflectionResolved) {
+                musicReflectionResolved = true;
+                for (Field field : MusicManager.class.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) {
+                        continue;
+                    }
+                    if (field.getType() == int.class) {
+                        field.setAccessible(true);
+                        musicDelayField = field;
+                    } else if (SoundInstance.class.isAssignableFrom(field.getType())) {
+                        field.setAccessible(true);
+                        musicInstanceField = field;
+                    }
+                }
+                if (musicDelayField != null && musicInstanceField != null) {
+                    Forgive.LOGGER.info("[Forgive] music delay hook ready (rarer songs)");
+                }
+            }
+            if (musicDelayField == null || musicInstanceField == null) {
+                return;
+            }
+            boolean playing = musicInstanceField.get(manager) != null;
+            if (lastMusicPlaying && !playing) {
+                int delay = musicDelayField.getInt(manager);
+                if (delay > 0 && delay < 1_000_000) {
+                    int slower = Math.min(72_000, Math.max(6_000, delay * 3));
+                    musicDelayField.setInt(manager, slower);
+                }
+            }
+            lastMusicPlaying = playing;
+        } catch (Exception ignored) {
+            // Reflection is a bonus layer; vanilla music still works if the
+            // field layout changes.
+            musicReflectionResolved = false;
+            musicDelayField = null;
+            musicInstanceField = null;
+        }
+    }
+
+    // Run before the screen builds its widgets, so a locked option opens
+    // showing the locked value instead of flipping after the first tick.
+    @SubscribeEvent
+    public static void onScreenInitPre(ScreenEvent.Init.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            lockSmoothLighting(mc);
+            lockVolumes(mc);
+        }
+    }
+
+    /**
      * Old-style night: a dark blue veil drawn before the HUD, so the world
      * gets properly dark at night while the hotbar/chat stay readable.
      * Scaling the lightmap would need a mixin and fights Embeddium; this
@@ -168,6 +290,9 @@ public class ClientEvents {
      */
     @SubscribeEvent
     public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
+        // Per-frame update so the window motion is smooth; the client tick
+        // also calls this as a fallback when the GUI is hidden.
+        WindowShakeEvent.update();
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null || mc.player == null) {
             return;
@@ -292,11 +417,11 @@ public class ClientEvents {
             return;
         }
         event.setNearPlaneDistance(0.0f);
-        event.setFarPlaneDistance(20.0f);
+        event.setFarPlaneDistance(35.0f);
         event.setCanceled(true);
         if (!fogLogged) {
             fogLogged = true;
-            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 20)");
+            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 35)");
         }
     }
 

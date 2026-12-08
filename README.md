@@ -19,7 +19,7 @@ unease first, answers much later (if ever).
 Every push builds automatically on GitHub Actions. You never need `gradlew`
 on your own PC.
 
-## Phase 1 (this build) — "the world remembers being older"
+## Phase 1 + first Phase 2 event (this build) — "the world remembers being older"
 
 - **Real old textures — everything.** The bundled **Golden Days** pack
   (by PoeticRainbow, pack_format 15 = 1.20.1) ships inside the mod:
@@ -33,7 +33,7 @@ on your own PC.
   (v0.2.0–0.3.0 shipped Golden Days alone, so anything it only tweaks
   fell through to modern vanilla textures.)
   All bed textures are forced to the pack's **red** bed texture.
-- **Thicker fog** in the Overworld (linear fog now ends at 20 blocks).
+- **Thicker fog** in the Overworld (linear fog now ends at 35 blocks).
   The handler tests `RenderFog.getMode()` (`FOG_TERRAIN`); v1.0.2 tested
   `getType()`, which is the camera submersion type (NONE/WATER/LAVA), so
   the event never matched and no fog was applied. Embeddium/Rubidium Extra
@@ -43,6 +43,14 @@ on your own PC.
   overlay/hitboxes are forcibly cleared.
 - **F5 refuses.** Third-person camera is forced back to first person with the
   same fake error.
+- **Settings stay old.** Smooth Lighting is forced off every tick and before
+  any settings screen opens, so Sodium/Embeddium's toggle cannot stay on.
+  Master and Music volume can be lowered but never muted: if either slider
+  reaches 0, the last audible value is restored.
+- **Phase 2 test event — `/hate events window_shake`.** A client-side command
+  (works without cheats). If the game is fullscreen it drops to a window,
+  then the OS window jerks around the screen for about 3 seconds and stops
+  back at its original position. The game stays windowed afterwards.
 - **Old sounds — everything.** Golden Days' old sound set ships too:
   its `sounds.json` remaps hundreds of events to alpha-era files
   (hurt → old `hit`, steps/digs per material, doors, chests, splashes…).
@@ -64,6 +72,9 @@ on your own PC.
   The same restriction applies to every music event (creative, nether,
   end, underwater, dripstone caves, swamp, water), so no modern track
   can leak in through a biome/gamemode-specific music pool.
+  **Songs are also much rarer:** after each track the normal gap is
+  tripled, with a minimum of 5 minutes and a maximum of 1 hour, so the
+  soundtrack never feels constant.
   This mod synthesizes no audio at all.
 - **World generation, quietly wrong:**
   - Copper ore never generates.
@@ -129,7 +140,7 @@ old/alpha presentation.
 
 - **Phase 2 — Atmosphere:** sparse grass/flower datapacks, fake chunk/texture
   errors, animals that freeze and stare, distant unseen mining sounds,
-  music suppression.
+  rarer music. First event done: `window_shake`.
 - **Phase 3 — Phenomena:** per-world random "grace period" (days), harmless
   props (signs that lose words, a bell that isn't there in the morning),
   one-at-a-time events with cooldowns.
