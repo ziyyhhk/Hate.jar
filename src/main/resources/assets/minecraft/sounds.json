@@ -9115,5 +9115,80 @@
       "ambient/weather/thunder2",
       "ambient/weather/thunder3"
     ]
+  },
+  "music.end": {
+    "replace": true,
+    "sounds": [
+      "music/game/end/end",
+      "music/game/end/credits"
+    ]
+  },
+  "music.under_water": {
+    "replace": true,
+    "sounds": [
+      "music/game/calm1",
+      "music/game/calm2",
+      "music/game/calm3",
+      "music/game/hal1",
+      "music/game/hal2",
+      "music/game/hal3",
+      "music/game/hal4",
+      "music/game/piano1",
+      "music/game/piano2",
+      "music/game/piano3",
+      "music/game/nuance1",
+      "music/game/nuance2"
+    ]
+  },
+  "music.dripstone_caves": {
+    "replace": true,
+    "sounds": [
+      "music/game/calm1",
+      "music/game/calm2",
+      "music/game/calm3",
+      "music/game/hal1",
+      "music/game/hal2",
+      "music/game/hal3",
+      "music/game/hal4",
+      "music/game/piano1",
+      "music/game/piano2",
+      "music/game/piano3",
+      "music/game/nuance1",
+      "music/game/nuance2"
+    ]
+  },
+  "music.swamp": {
+    "replace": true,
+    "sounds": [
+      "music/game/calm1",
+      "music/game/calm2",
+      "music/game/calm3",
+      "music/game/hal1",
+      "music/game/hal2",
+      "music/game/hal3",
+      "music/game/hal4",
+      "music/game/piano1",
+      "music/game/piano2",
+      "music/game/piano3",
+      "music/game/nuance1",
+      "music/game/nuance2"
+    ]
+  },
+  "music.water": {
+    "replace": true,
+    "sounds": [
+      "music/game/calm1",
+      "music/game/calm2",
+      "music/game/calm3",
+      "music/game/hal1",
+      "music/game/hal2",
+      "music/game/hal3",
+      "music/game/hal4",
+      "music/game/piano1",
+      "music/game/piano2",
+      "music/game/piano3",
+      "music/game/nuance1",
+      "music/game/nuance2"
+    ]
   }
 }

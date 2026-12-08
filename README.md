@@ -61,6 +61,9 @@ on your own PC.
   **Music is restricted to the classic catalog:** menu = `menu1–4` only,
   in-game = `calm1–3, hal1–4, piano1–3, nuance1–2` only (the pre-1.14
   C418 tracks) — no Pale Garden / 1.21+ tracks, no synthesized songs.
+  The same restriction applies to every music event (creative, nether,
+  end, underwater, dripstone caves, swamp, water), so no modern track
+  can leak in through a biome/gamemode-specific music pool.
   This mod synthesizes no audio at all.
 - **World generation, quietly wrong:**
   - Copper ore never generates.
@@ -69,12 +72,12 @@ on your own PC.
     (20 ticks / 10 ticks). Coal, redstone, lapis, diamond and emerald keep
     their vanilla drops so progression still works.
   - Flowers never generate.
-  - Cherry grove is gone: its biome JSON is overridden with an empty
-    plains-like biome (no features/carvers/spawns at all) and the code
-    modifier additionally strips all vegetal features + pink colors as a
-    fallback — no pink trees, petal particles, or cherry hills anywhere.
-    (The biome *name* still exists for `/locate`, but generates as empty
-    green terrain.)
+  - Cherry grove is gone: the code modifier strips all of its vegetal
+    features (no cherry trees, petals, flowers, grass) and replaces the
+    pink grass/foliage colours with plains colours. (A biome-JSON override
+    was tried in v0.5.0 and removed in v1.0.2 — it failed 1.20.1's biome
+    codec and crashed registry loading on Create World. The biome *name*
+    still exists for `/locate`, but generates as empty green terrain.)
   - Tall grass and short-grass patches never generate (bone meal still
     works; sparse custom patches are a Phase 2 datapack task).
     Implemented as a **code** Forge biome modifier
