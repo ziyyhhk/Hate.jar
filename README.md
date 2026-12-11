@@ -1,4 +1,4 @@
-# Hate.jar
+# Hate.jar()
 
 An original Minecraft **1.20.1 Forge** ARG-horror mod. Built slowly, on purpose:
 unease first, answers much later (if ever).
