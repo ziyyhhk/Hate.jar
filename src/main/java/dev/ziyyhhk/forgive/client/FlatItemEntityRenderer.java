@@ -88,13 +88,13 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
         VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(sprite.atlasLocation()));
 
         drawVertex(consumer, matrix, -size, -size,
-                sprite.getU0(), sprite.getV1(), packedLight);
+                sprite.getU0(), sprite.getV1(), LightTexture.FULL_BRIGHT);
         drawVertex(consumer, matrix, -size, size,
-                sprite.getU0(), sprite.getV0(), packedLight);
+                sprite.getU0(), sprite.getV0(), LightTexture.FULL_BRIGHT);
         drawVertex(consumer, matrix, size, size,
-                sprite.getU1(), sprite.getV0(), packedLight);
+                sprite.getU1(), sprite.getV0(), LightTexture.FULL_BRIGHT);
         drawVertex(consumer, matrix, size, -size,
-                sprite.getU1(), sprite.getV1(), packedLight);
+                sprite.getU1(), sprite.getV1(), LightTexture.FULL_BRIGHT);
 
         poseStack.popPose();
     }

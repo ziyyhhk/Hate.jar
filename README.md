@@ -103,8 +103,10 @@ on your own PC.
   - The Dark Forest biome is remapped to Plains with a Plains-style JSON
     override (`data/minecraft/worldgen/biome/dark_forest.json`): it uses
     plains features, temperature and colors instead of dark-forest ones.
-    Display-name caveat: the biome ID and its name are unchanged, so F3
-    still shows "Dark Forest" even though the terrain is plains.
+    Same for the Swamp and Mangrove Swamp biomes (`swamp.json`,
+    `mangrove_swamp.json`). Display-name caveat: the biome IDs and their
+    names are unchanged, so F3 still shows the old biome name even though
+    the terrain is plains.
   - Tall grass and short-grass patches never generate (bone meal still
     works; sparse custom patches are a Phase 2 datapack task).
     Implemented as a **code** Forge biome modifier
@@ -151,7 +153,9 @@ on your own PC.
 - **Item entities:** dropped blocks (`BlockItem`s) keep the vanilla 3D,
   spinning item model; non-block items (food, tools, etc.) render as a
   flat, camera-facing sprite with no spin, reusing the item's icon sprite
-  (cached per item, with NBT stacks resolved per stack).
+  (cached per item; NBT/component stacks resolve per stack). Flat sprites
+  render at full light so they aren't dark; 3D block items keep normal
+  shaded lighting.
 - Disable other resource packs when testing: user packs override mod
   textures/sounds, which can make the game look/sound modern again.
 
