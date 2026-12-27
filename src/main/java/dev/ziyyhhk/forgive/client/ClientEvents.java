@@ -45,7 +45,7 @@ import java.lang.reflect.Modifier;
  *       OpenGL error appears in chat instead.</li>
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
- *   <li>Fog in the Overworld is much thicker (terrain ends at 35).</li>
+ *   <li>Fog in the Overworld is much thicker (terrain ends at 24).</li>
  *   <li>Lightning is old-style: a blocky white bolt plus a brief screen
  *       flash (see ClientModEvents + lightningFlash below).</li>
  *   <li>Smooth Lighting is forced off, and master/music volume can never
@@ -80,13 +80,9 @@ public class ClientEvents {
     private static boolean fogLogged = false;
     private static float lightningFlash = 0.0f;
     private static int clientTickCount = 0;
-    // Cached reflection resolve for the debug overlay (see resetDebugFlags).
-    // Resolving getDeclaredFields() scans on Minecraft/Gui every tick was
-    // pointless churn; we resolve once and then only touch a few booleans.
-    private static Object cachedOverlay = null;
-    private static Field[] cachedOverlayFlags = null;
-    private static boolean overlayResolved = false;
-    private static long lastOverlayResolveMs = 0L;
+    private static boolean aoWasEnabled = false;
+    private static long lastMusicCheckMs = 0L;
+    private static boolean musicHookDisabled = false;
 
     private static void fakeError(Minecraft mc, String[] pool) {
         long now = Util.getMillis();
@@ -112,8 +108,11 @@ public class ClientEvents {
             return;
         }
         if (event.getKey() == GLFW.GLFW_KEY_F3) {
+            suppressDebug(mc);
             fakeError(mc, DEBUG_ERRORS);
         } else if (event.getKey() == GLFW.GLFW_KEY_F5) {
+            suppressDebug(mc);
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
             fakeError(mc, CAMERA_ERRORS);
         }
     }
@@ -133,26 +132,22 @@ public class ClientEvents {
         if (mc == null) {
             return;
         }
-        if (event.phase == TickEvent.Phase.END) {
-            // These apply in-game and in menus: the options themselves are
-            // locked, not just during gameplay.
-            lockSmoothLighting(mc);
-            lockVolumes(mc);
-            slowMusic(mc);
-            WindowShakeEvent.update();
-        }
-        if (mc.player == null || mc.level == null) {
-            return;
-        }
         if (event.phase == TickEvent.Phase.START) {
-            // Clear debug toggles before the tick/renderer can act on an
-            // F3 or F3+B press that landed this frame.
-            resetDebugFlags(mc);
+            suppressDebug(mc);
             return;
         }
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+
+        // These apply in-game and in menus: the options themselves are
+        // locked, not just during gameplay.
+        lockSmoothLighting(mc);
+        lockVolumes(mc);
+        slowMusic(mc);
+        WindowShakeEvent.update();
+
+        suppressDebug(mc);
 
         // F5 must never stick: force first person if anything changed it.
         if (mc.options.getCameraType() != CameraType.FIRST_PERSON) {
@@ -160,7 +155,9 @@ public class ClientEvents {
             fakeError(mc, CAMERA_ERRORS);
         }
 
-        resetDebugFlags(mc);
+        if (mc.player == null || mc.level == null) {
+            return;
+        }
 
         // Old lightning: watch for bolt entities nearby (cheap: every
         // 5th tick, rendered entities only) and flash the screen.
@@ -185,9 +182,16 @@ public class ClientEvents {
      * their settings UI back to OFF.
      */
     private static void lockSmoothLighting(Minecraft mc) {
-        if (mc.options.ambientOcclusion().get()) {
-            mc.options.ambientOcclusion().set(false);
+        boolean ambientOcclusion = mc.options.ambientOcclusion().get();
+        if (!ambientOcclusion) {
+            aoWasEnabled = false;
+            return;
+        }
+        mc.options.ambientOcclusion().set(false);
+        if (!aoWasEnabled) {
+            // Save once when we have to override the player, not every tick.
             mc.options.save();
+            aoWasEnabled = true;
         }
     }
 
@@ -231,8 +235,17 @@ public class ClientEvents {
         if (manager == null) {
             return;
         }
+
+        // Polling MusicManager every tick is unnecessary. Once per second is
+        // plenty to notice a song ending and apply the next delay.
+        long now = Util.getMillis();
+        if (now - lastMusicCheckMs < 1_000L) {
+            return;
+        }
+        lastMusicCheckMs = now;
+
         try {
-            if (!musicReflectionResolved) {
+            if (!musicReflectionResolved && !musicHookDisabled) {
                 musicReflectionResolved = true;
                 for (Field field : MusicManager.class.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers())) {
@@ -246,11 +259,14 @@ public class ClientEvents {
                         musicInstanceField = field;
                     }
                 }
-                if (musicDelayField != null && musicInstanceField != null) {
-                    Forgive.LOGGER.info("[Forgive] music delay hook ready (rarer songs)");
+                if (musicDelayField == null || musicInstanceField == null) {
+                    musicHookDisabled = true;
+                    Forgive.LOGGER.warn("[Forgive] music delay hook unavailable; using vanilla timing");
+                    return;
                 }
+                Forgive.LOGGER.info("[Forgive] music delay hook ready (rarer songs)");
             }
-            if (musicDelayField == null || musicInstanceField == null) {
+            if (musicHookDisabled) {
                 return;
             }
             boolean playing = musicInstanceField.get(manager) != null;
@@ -262,12 +278,10 @@ public class ClientEvents {
                 }
             }
             lastMusicPlaying = playing;
-        } catch (Exception ignored) {
-            // Reflection is a bonus layer; vanilla music still works if the
-            // field layout changes.
-            musicReflectionResolved = false;
-            musicDelayField = null;
-            musicInstanceField = null;
+        } catch (Exception e) {
+            // Do not retry broken reflection every tick/second.
+            musicHookDisabled = true;
+            Forgive.LOGGER.warn("[Forgive] music delay hook failed; disabling", e);
         }
     }
 
@@ -316,9 +330,9 @@ public class ClientEvents {
         if (night <= 0.01f) {
             return;
         }
-        int alpha = (int) (night * 0.42f * 255.0f);
+        int alpha = (int) (night * 0.55f * 255.0f);
         var gui = event.getGuiGraphics();
-        gui.fill(0, 0, gui.guiWidth(), gui.guiHeight(), (alpha << 24) | 0x02040A);
+        gui.fill(0, 0, gui.guiWidth(), gui.guiHeight(), (alpha << 24) | 0x01020A);
     }
 
     @SubscribeEvent
@@ -336,68 +350,32 @@ public class ClientEvents {
     }
 
     /**
-     * F3+B toggles flags inside the vanilla DebugScreenOverlay object.
-     * Cancelling the GUI overlay hides the text but not the world-space
-     * hitboxes, so every tick we quietly clear every boolean flag on
-     * that object (found by type name, so no field-name guessing).
+     * Hides the debug screen and entity hitboxes without reflection. The
+     * public vanilla flags/dispatcher are enough: F3 toggles renderDebug,
+     * and F3+B toggles the entity render dispatcher's hitboxes.
      */
-    private static void resetDebugFlags(Minecraft mc) {
-        try {
-            if (!overlayResolved) {
-                long now = Util.getMillis();
-                if (now - lastOverlayResolveMs < 5_000L) {
-                    return;
-                }
-                lastOverlayResolveMs = now;
-                Object[] holders = {mc, mc.gui};
-                outer:
-                for (Object holder : holders) {
-                    if (holder == null) {
-                        continue;
-                    }
-                    for (Class<?> clazz = holder.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
-                        for (Field field : clazz.getDeclaredFields()) {
-                            if (!field.getType().getSimpleName().equals("DebugScreenOverlay")) {
-                                continue;
-                            }
-                            field.setAccessible(true);
-                            Object overlay = field.get(holder);
-                            if (overlay == null) {
-                                continue;
-                            }
-                            java.util.List<Field> flags = new java.util.ArrayList<>();
-                            for (Class<?> oc = overlay.getClass(); oc != null && oc != Object.class; oc = oc.getSuperclass()) {
-                                for (Field flag : oc.getDeclaredFields()) {
-                                    if (flag.getType() == boolean.class) {
-                                        flag.setAccessible(true);
-                                        flags.add(flag);
-                                    }
-                                }
-                            }
-                            cachedOverlay = overlay;
-                            cachedOverlayFlags = flags.toArray(new Field[0]);
-                            overlayResolved = true;
-                            Forgive.LOGGER.info("[Forgive] debug overlay located, caching {} boolean flags to reset",
-                                    cachedOverlayFlags.length);
-                            break outer;
-                        }
-                    }
-                }
-                if (!overlayResolved) {
-                    return;
-                }
-            }
-            if (cachedOverlay != null && cachedOverlayFlags != null) {
-                for (Field flag : cachedOverlayFlags) {
-                    flag.setBoolean(cachedOverlay, false);
-                }
-            }
-        } catch (Exception ignored) {
-            // Reflection is a bonus layer; overlay cancel above is the main one.
-            overlayResolved = false;
-            cachedOverlay = null;
-            cachedOverlayFlags = null;
+    private static void suppressDebug(Minecraft mc) {
+        if (mc.options.renderDebug) {
+            mc.options.renderDebug = false;
         }
+        if (mc.getEntityRenderDispatcher().shouldRenderHitBoxes()) {
+            mc.getEntityRenderDispatcher().setRenderHitBoxes(false);
+        }
+    }
+
+    /**
+     * Denser gray/cool fog for the overworld. The distance event only sets
+     * the plane; color is a separate event.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onComputeFogColor(ViewportEvent.ComputeFogColor event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
+            return;
+        }
+        event.setRed(0.46f);
+        event.setGreen(0.50f);
+        event.setBlue(0.56f);
     }
 
     // LOWEST so we run after other mods' fog handlers and win. receiveCanceled
@@ -416,12 +394,12 @@ public class ClientEvents {
         if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) {
             return;
         }
-        event.setNearPlaneDistance(0.0f);
-        event.setFarPlaneDistance(35.0f);
+        event.setNearPlaneDistance(4.0f);
+        event.setFarPlaneDistance(24.0f);
         event.setCanceled(true);
         if (!fogLogged) {
             fogLogged = true;
-            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 35)");
+            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 24)");
         }
     }
 
@@ -435,6 +413,7 @@ public class ClientEvents {
     public static class ClientModEvents {
         @SubscribeEvent
         public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer(EntityType.ITEM_ENTITY, FlatItemEntityRenderer::new);
             event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, context ->
                     new EntityRenderer<LightningBolt>(context) {
                         @Override
