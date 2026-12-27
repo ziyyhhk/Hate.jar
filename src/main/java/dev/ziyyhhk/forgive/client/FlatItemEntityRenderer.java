@@ -47,7 +47,7 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
 
         poseStack.pushPose();
         poseStack.translate(0.0D, hover + 0.25D, 0.0D);
-        poseStack.mulPose(Minecraft.getInstance().getGameRenderer().getMainCamera().rotation());
+        poseStack.mulPose(Minecraft.getInstance().gameRenderer.getMainCamera().rotation());
 
         float size = 0.25F;
         Matrix4f matrix = poseStack.last().pose();
