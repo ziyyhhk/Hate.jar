@@ -23,7 +23,6 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ScreenEvent;
@@ -42,7 +41,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Client-side behaviour:
@@ -51,8 +49,7 @@ import java.util.concurrent.CompletableFuture;
  *       OpenGL error appears in chat instead.</li>
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
- *   <li>Fog in the Overworld is subtle (16-96) and keeps vanilla's
- *       time/weather color.</li>
+ *   <li>Fog in the Overworld is lighter and ends at 64.</li>
  *   <li>Lightning is hidden and replaced by Beta 1.7.3-style repeated
  *       sky flashes: 2-4 flashes of 2 ticks, with gaps of up to 9 ticks
  *       (see OldLightningFlash). Smooth Lighting is forced off.</li>
@@ -433,6 +430,21 @@ public class ClientEvents {
         }
     }
 
+    /**
+     * Lighter gray/cool fog for the overworld. The distance event only sets
+     * the plane; color is a separate event.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onComputeFogColor(ViewportEvent.ComputeFogColor event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
+            return;
+        }
+        event.setRed(0.60f);
+        event.setGreen(0.64f);
+        event.setBlue(0.70f);
+    }
+
     // LOWEST so we run after other mods' fog handlers and win. receiveCanceled
     // keeps us alive if another mod cancelled the event first. The mode is
     // FogMode (FOG_SKY/FOG_TERRAIN); getType() is the camera submersion type
@@ -449,12 +461,12 @@ public class ClientEvents {
         if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) {
             return;
         }
-        event.setNearPlaneDistance(16.0f);
-        event.setFarPlaneDistance(96.0f);
+        event.setNearPlaneDistance(8.0f);
+        event.setFarPlaneDistance(64.0f);
         event.setCanceled(true);
         if (!fogLogged) {
             fogLogged = true;
-            Forgive.LOGGER.info("[Forgive] fog applied (terrain 16-96, vanilla color)");
+            Forgive.LOGGER.info("[Forgive] fog applied (terrain 8-64, lighter)");
         }
     }
 
@@ -468,14 +480,6 @@ public class ClientEvents {
         public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(EntityType.ITEM, FlatItemEntityRenderer::new);
             event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, InvisibleLightningRenderer::new);
-        }
-
-        @SubscribeEvent
-        public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
-            event.registerReloadListener((barrier, manager, prepareProfiler, renderProfiler, executor, executor2) -> {
-                FlatItemEntityRenderer.clearCache();
-                return CompletableFuture.<Void>completedFuture(null);
-            });
         }
     }
 

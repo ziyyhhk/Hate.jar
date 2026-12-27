@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * sprite instead of a rotating 3D model. Block items use the vanilla 3D
  * item renderer. The item's particle/icon sprite is reused so no extra
  * textures or shaders are required; sprites are cached per item (stacks
- * with NBT bypass the cache) and cleared on resource reload.
+ * with NBT bypass the cache).
  */
 public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
     private static final Map<Item, TextureAtlasSprite> SPRITES = new ConcurrentHashMap<>();
@@ -97,10 +97,6 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
                 sprite.getU1(), sprite.getV1(), packedLight);
 
         poseStack.popPose();
-    }
-
-    static void clearCache() {
-        SPRITES.clear();
     }
 
     @Override

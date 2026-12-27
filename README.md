@@ -33,13 +33,15 @@ on your own PC.
   (v0.2.0–0.3.0 shipped Golden Days alone, so anything it only tweaks
   fell through to modern vanilla textures.)
   All bed textures are forced to the pack's **red** bed texture.
-- **Fog, 16–96 blocks, vanilla color.** Overworld terrain fog is linear
-  from 16 to 96 blocks and keeps vanilla's time/weather color — the old
-  gray/cool `ComputeFogColor` override is gone. The handler tests
+- **Fog, 8–64 blocks, lighter gray-blue.** Overworld terrain fog is linear
+  from 8 to 64 blocks and keeps a light gray-blue color (the
+  `ComputeFogColor` override is restored). The handler tests
   `RenderFog.getMode()` (`FOG_TERRAIN`); v1.0.2 tested `getType()`, which
   is the camera submersion type (NONE/WATER/LAVA), so the event never
   matched and no fog was applied. Embeddium/Rubidium Extra read the same
-  `RenderSystem` fog values that the event writes.
+  `RenderSystem` fog values that the event writes. (v1.0.1 widened this to
+  16–96 with vanilla color; that build froze for some users, so v1.0.0-Fix4
+  reverts to the working 8–64 range.)
 - **F3 refuses.** Pressing F3 (or F3+B) shows a fake OpenGL error in chat
   (styled like a real driver error, no mod name) and the debug
   overlay/hitboxes are forcibly cleared.
@@ -66,17 +68,14 @@ on your own PC.
   events are un-swapped (the pack listed both open+close sounds on every
   door event, so opening sometimes played the close sound — now `.open`
   plays only `door_open`, `.close` only `door_close`, for every variant).
-  **Player footsteps louder.** The 10 `_common.*.step` events (amethyst,
-  cloth, glass, grass, gravel, metal, sand, slime, stone and wood) each
-  carry `"volume": 1.25`, so footsteps are 25% louder than vanilla.
+  **Music is restricted to the classic catalog:** menu = `menu1–4` only,
+  in-game = `calm1–3, hal1–4, piano1–3, nuance1–2` only (the pre-1.14
+  C418 tracks) — no Pale Garden / 1.21+ tracks, no synthesized songs.
   `music.creative`/`music.nether` no longer pool in `music.game` (that
   caused old and new songs to overlap in rotation), and newer-version
   biome-music events are removed. Files the pack references
   but doesn't ship (`random/pop`, `random/click`, `random/glass1-3`)
   resolve to the real legacy files Mojang still ships in vanilla assets.
-  **Music is restricted to the classic catalog:** menu = `menu1–4` only,
-  in-game = `calm1–3, hal1–4, piano1–3, nuance1–2` only (the pre-1.14
-  C418 tracks) — no Pale Garden / 1.21+ tracks, no synthesized songs.
   The same restriction applies to every music event (creative, nether,
   end, underwater, dripstone caves, swamp, water), so no modern track
   can leak in through a biome/gamemode-specific music pool.
@@ -152,8 +151,7 @@ on your own PC.
 - **Item entities:** dropped blocks (`BlockItem`s) keep the vanilla 3D,
   spinning item model; non-block items (food, tools, etc.) render as a
   flat, camera-facing sprite with no spin, reusing the item's icon sprite
-  (cached per item, with NBT stacks resolved per stack, and the cache
-  cleared on resource reload).
+  (cached per item, with NBT stacks resolved per stack).
 - Disable other resource packs when testing: user packs override mod
   textures/sounds, which can make the game look/sound modern again.
 
