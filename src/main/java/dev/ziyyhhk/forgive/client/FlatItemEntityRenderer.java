@@ -1,6 +1,6 @@
 package dev.ziyyhhk.forgive.client;
 
-import com.mojang.blaze3d.matrix.Matrix4f;
+import org.joml.Matrix4f;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -30,28 +30,28 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
     @Override
     public void render(ItemEntity entity, float entityYaw, float partialTicks,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
-        ItemStack stack = entity.getStack();
+        ItemStack stack = entity.getItem();
         if (stack.isEmpty()) {
             return;
         }
 
         ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
         BakedModel model = itemRenderer.getModel(stack, entity.level(), null, 0);
-        TextureAtlasSprite sprite = model.getParticleSprite();
+        TextureAtlasSprite sprite = model.getParticleIcon();
         if (sprite == null) {
             return;
         }
 
-        float age = entity.getItemAge() + partialTicks;
-        float hover = Mth.sin((float) (age / 10.0F + entity.getHeightOffset())) * 0.1F + 0.1F;
+        float age = entity.getAge() + partialTicks;
+        float hover = Mth.sin((float) (age / 10.0F + entity.getBbHeight())) * 0.1F + 0.1F;
 
         poseStack.pushPose();
         poseStack.translate(0.0D, hover + 0.25D, 0.0D);
-        poseStack.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().getRotation());
+        poseStack.mulPose(Minecraft.getInstance().getGameRenderer().getMainCamera().rotation());
 
         float size = 0.25F;
         Matrix4f matrix = poseStack.last().pose();
-        VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(sprite.getAtlasId()));
+        VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(sprite.atlasLocation()));
 
         drawVertex(consumer, matrix, -size, -size,
                 sprite.getU0(), sprite.getV1(), packedLight);
@@ -67,7 +67,7 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
 
     @Override
     public ResourceLocation getTextureLocation(ItemEntity entity) {
-        return ResourceLocation.withDefaultNamespace("textures/entity/item/placeholder");
+        return new ResourceLocation("minecraft", "textures/entity/item/placeholder");
     }
 
     private static void drawVertex(VertexConsumer consumer, Matrix4f matrix,
