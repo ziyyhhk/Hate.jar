@@ -413,7 +413,7 @@ public class ClientEvents {
     public static class ClientModEvents {
         @SubscribeEvent
         public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-            event.registerEntityRenderer(EntityType.ITEM_ENTITY, FlatItemEntityRenderer::new);
+            event.registerEntityRenderer(EntityType.ITEM, FlatItemEntityRenderer::new);
             event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, context ->
                     new EntityRenderer<LightningBolt>(context) {
                         @Override
