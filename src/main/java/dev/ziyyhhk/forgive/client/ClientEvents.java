@@ -1,27 +1,25 @@
 package dev.ziyyhhk.forgive.client;
 
 import dev.ziyyhhk.forgive.Forgive;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.Level;
-import org.joml.Matrix4f;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
@@ -37,6 +35,12 @@ import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
 
 /**
  * Client-side behaviour:
@@ -45,11 +49,12 @@ import java.lang.reflect.Modifier;
  *       OpenGL error appears in chat instead.</li>
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
- *   <li>Fog in the Overworld is much thicker (terrain ends at 24).</li>
- *   <li>Lightning is old-style: a blocky white bolt plus a brief screen
- *       flash (see ClientModEvents + lightningFlash below).</li>
- *   <li>Smooth Lighting is forced off, and master/music volume can never
- *       be muted.</li>
+ *   <li>Fog in the Overworld is lighter and ends at 64.</li>
+ *   <li>Lightning is hidden and replaced by Beta 1.7.3-style repeated
+ *       sky flashes: 2-4 flashes of 2 ticks, with gaps of up to 9 ticks
+ *       (see OldLightningFlash). Smooth Lighting is forced off.</li>
+ *   <li>Smooth Lighting is forced off at HIGHEST priority, and master/music
+ *       volume can never be muted.</li>
  *   <li>Phase 2 events are triggered with /hate events &lt;name&gt;.</li>
  * </ul>
  * All sounds/music are the bundled Golden Days old sounds (see
@@ -79,7 +84,9 @@ public class ClientEvents {
     private static long lastErrorMs = 0L;
     private static boolean fogLogged = false;
     private static float lightningFlash = 0.0f;
-    private static int clientTickCount = 0;
+    private static final OldLightningFlash FLASH_SEQUENCE = new OldLightningFlash(new Random());
+    private static final Map<UUID, Long> SEEN_BOLTS = new HashMap<>();
+    private static UUID activeBolt;
     private static boolean aoWasEnabled = false;
     private static long lastMusicCheckMs = 0L;
     private static boolean musicHookDisabled = false;
@@ -126,7 +133,7 @@ public class ClientEvents {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
@@ -141,9 +148,8 @@ public class ClientEvents {
         }
 
         // These apply in-game and in menus: the options themselves are
-        // locked, not just during gameplay.
-        lockSmoothLighting(mc);
-        lockVolumes(mc);
+        // locked, not just during gameplay. onClientTickLocks at HIGHEST
+        // priority re-asserts them after every other mod's tick handler.
         slowMusic(mc);
         WindowShakeEvent.update();
 
@@ -156,23 +162,85 @@ public class ClientEvents {
         }
 
         if (mc.player == null || mc.level == null) {
+            activeBolt = null;
+            FLASH_SEQUENCE.reset();
+            lightningFlash = 0.0f;
             return;
         }
 
-        // Old lightning: watch for bolt entities nearby (cheap: every
-        // 5th tick, rendered entities only) and flash the screen.
-        clientTickCount++;
-        if (clientTickCount % 5 == 0) {
-            for (Entity entity : mc.level.entitiesForRendering()) {
-                if (entity instanceof LightningBolt
-                        && entity.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
-                    lightningFlash = 0.55f;
-                    break;
+        updateOldLightning(mc);
+    }
+
+    /**
+     * Re-assert the locked options after every other mod's tick handler so
+     * a setting cannot be flipped back on for even one tick. Also runs in
+     * menus, where the normal gameplay tick may not do the work.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onClientTickLocks(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return;
+        }
+        lockSmoothLighting(mc);
+        lockVolumes(mc);
+    }
+
+    /**
+     * Beta 1.7.3 lightning: when a bolt entity appears near the player,
+     * play its 2-4 flashes of 2 ticks. The bolt model itself is hidden by
+     * InvisibleLightningRenderer; only the sky/screen flash remains.
+     */
+    private static void updateOldLightning(Minecraft mc) {
+        long now = System.currentTimeMillis();
+        SEEN_BOLTS.entrySet().removeIf(entry -> now - entry.getValue() > 200_000L);
+
+        if (activeBolt != null && !FLASH_SEQUENCE.isActive()) {
+            activeBolt = null;
+            FLASH_SEQUENCE.reset();
+        }
+
+        List<LightningBolt> bolts = new ArrayList<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (entity instanceof LightningBolt bolt
+                    && bolt.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
+                bolts.add(bolt);
+                UUID id = bolt.getUUID();
+                if (!SEEN_BOLTS.containsKey(id)) {
+                    SEEN_BOLTS.put(id, now);
+                    if (activeBolt == null) {
+                        activeBolt = id;
+                        FLASH_SEQUENCE.start();
+                    }
                 }
             }
         }
-        if (lightningFlash > 0.01f) {
-            lightningFlash *= 0.55f;
+
+        if (activeBolt == null) {
+            lightningFlash = 0.0f;
+            return;
+        }
+
+        boolean present = false;
+        for (LightningBolt bolt : bolts) {
+            if (bolt.getUUID().equals(activeBolt)) {
+                present = true;
+                break;
+            }
+        }
+        if (!present) {
+            activeBolt = null;
+            FLASH_SEQUENCE.reset();
+            lightningFlash = 0.0f;
+            return;
+        }
+
+        lightningFlash = FLASH_SEQUENCE.tick(true) ? 0.8f : lightningFlash * 0.5f;
+        if (lightningFlash < 0.02f) {
+            lightningFlash = 0.0f;
         }
     }
 
@@ -215,7 +283,6 @@ public class ClientEvents {
         }
         double restore = last > 0.001 ? last : 1.0;
         mc.options.getSoundSourceOptionInstance(source).set(restore);
-        mc.options.save();
         return restore;
     }
 
@@ -364,7 +431,7 @@ public class ClientEvents {
     }
 
     /**
-     * Denser gray/cool fog for the overworld. The distance event only sets
+     * Lighter gray/cool fog for the overworld. The distance event only sets
      * the plane; color is a separate event.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -373,9 +440,9 @@ public class ClientEvents {
         if (mc == null || mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
             return;
         }
-        event.setRed(0.46f);
-        event.setGreen(0.50f);
-        event.setBlue(0.56f);
+        event.setRed(0.60f);
+        event.setGreen(0.64f);
+        event.setBlue(0.70f);
     }
 
     // LOWEST so we run after other mods' fog handlers and win. receiveCanceled
@@ -394,83 +461,42 @@ public class ClientEvents {
         if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) {
             return;
         }
-        event.setNearPlaneDistance(4.0f);
-        event.setFarPlaneDistance(24.0f);
+        event.setNearPlaneDistance(8.0f);
+        event.setFarPlaneDistance(64.0f);
         event.setCanceled(true);
         if (!fogLogged) {
             fogLogged = true;
-            Forgive.LOGGER.info("[Forgive] thick fog applied (terrain far plane = 24)");
+            Forgive.LOGGER.info("[Forgive] fog applied (terrain 8-64, lighter)");
         }
     }
 
     /**
-     * Old lightning: a solid white, stepped zig-zag instead of the modern
-     * thin translucent ribbon. Each segment is a pair of crossed quads
-     * with whole-block offsets, so the bolt looks blocky from every angle.
-     * The screen flash still comes from onRenderGuiPost.
+     * Beta 1.7.3 lightning was a sky flash, not a rendered bolt model. Hide
+     * the vanilla bolt so only the OldLightningFlash sequence is visible.
      */
     @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
         @SubscribeEvent
         public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(EntityType.ITEM, FlatItemEntityRenderer::new);
-            event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, context ->
-                    new EntityRenderer<LightningBolt>(context) {
-                        @Override
-                        public void render(LightningBolt entity, float yaw, float partial,
-                                           PoseStack stack, MultiBufferSource buffer, int light) {
-                            RandomSource random = RandomSource.create(entity.seed);
-                            float[] xs = new float[9];
-                            float[] zs = new float[9];
-                            float x = 0.0f;
-                            float z = 0.0f;
-                            for (int i = 0; i < 9; i++) {
-                                xs[i] = x;
-                                zs[i] = z;
-                                // Whole-block steps: deliberately jagged, never smooth.
-                                x += random.nextInt(11) - 5;
-                                z += random.nextInt(11) - 5;
-                            }
+            event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, InvisibleLightningRenderer::new);
+        }
+    }
 
-                            VertexConsumer vc = buffer.getBuffer(RenderType.lightning());
-                            Matrix4f matrix = stack.last().pose();
-                            float width = 1.0f;
-                            for (int i = 0; i < 8; i++) {
-                                float y0 = i * 16.0f;
-                                float y1 = y0 + 16.0f;
-                                float x0 = xs[i];
-                                float z0 = zs[i];
-                                float x1 = xs[i + 1];
-                                float z1 = zs[i + 1];
-                                // Two crossed ribbons, both windings, so the
-                                // bolt stays visible from any camera angle.
-                                quad(vc, matrix, x0 - width, y0, z0, x0 + width, y0, z0,
-                                        x1 + width, y1, z1, x1 - width, y1, z1);
-                                quad(vc, matrix, x0 + width, y0, z0, x0 - width, y0, z0,
-                                        x1 - width, y1, z1, x1 + width, y1, z1);
-                                quad(vc, matrix, x0, y0, z0 - width, x0, y0, z0 + width,
-                                        x1, y1, z1 + width, x1, y1, z1 - width);
-                                quad(vc, matrix, x0, y0, z0 + width, x0, y0, z0 - width,
-                                        x1, y1, z1 - width, x1, y1, z1 + width);
-                            }
-                        }
+    public static class InvisibleLightningRenderer extends EntityRenderer<LightningBolt> {
+        public InvisibleLightningRenderer(EntityRendererProvider.Context context) {
+            super(context);
+        }
 
-                        private void quad(VertexConsumer vc, Matrix4f matrix,
-                                          float ax, float ay, float az,
-                                          float bx, float by, float bz,
-                                          float cx, float cy, float cz,
-                                          float dx, float dy, float dz) {
-                            vc.vertex(matrix, ax, ay, az).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
-                            vc.vertex(matrix, bx, by, bz).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
-                            vc.vertex(matrix, cx, cy, cz).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
-                            vc.vertex(matrix, dx, dy, dz).color(1.0f, 1.0f, 1.0f, 0.9f).endVertex();
-                        }
+        @Override
+        public void render(LightningBolt entity, float yaw, float partialTick,
+                           PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+            // Intentionally invisible: the old effect was the flash itself.
+        }
 
-                        @Override
-                        public net.minecraft.resources.ResourceLocation getTextureLocation(LightningBolt entity) {
-                            return TextureAtlas.LOCATION_BLOCKS;
-                        }
-                    });
+        @Override
+        public ResourceLocation getTextureLocation(LightningBolt entity) {
+            return TextureAtlas.LOCATION_BLOCKS;
         }
     }
 }
