@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.ziyyhhk.forgive.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "mixins.forgive.refmap.json",
+  "client": [
+    "client.OldLightingMixin",
+    "client.ForceSteveSkinMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -130,6 +130,14 @@ public class ClientEvents {
         // (DEBUG / DEBUG_TEXT); match by name instead of guessing the field.
         if (event.getOverlay().toString().toLowerCase().contains("debug")) {
             event.setCanceled(true);
+            return;
+        }
+        // While F3 is held the crosshair overlay must not draw (it would
+        // otherwise flash for a tick or two before the debug screen hides it).
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.options.renderDebug
+                && event.getOverlay().id().toString().equals("minecraft:crosshair")) {
+            event.setCanceled(true);
         }
     }
 
