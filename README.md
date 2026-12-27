@@ -33,11 +33,13 @@ on your own PC.
   (v0.2.0–0.3.0 shipped Golden Days alone, so anything it only tweaks
   fell through to modern vanilla textures.)
   All bed textures are forced to the pack's **red** bed texture.
-- **Thicker fog** in the Overworld (linear fog now ends at 35 blocks).
-  The handler tests `RenderFog.getMode()` (`FOG_TERRAIN`); v1.0.2 tested
-  `getType()`, which is the camera submersion type (NONE/WATER/LAVA), so
-  the event never matched and no fog was applied. Embeddium/Rubidium Extra
-  read the same `RenderSystem` fog values that the event writes.
+- **Fog, 16–96 blocks, vanilla color.** Overworld terrain fog is linear
+  from 16 to 96 blocks and keeps vanilla's time/weather color — the old
+  gray/cool `ComputeFogColor` override is gone. The handler tests
+  `RenderFog.getMode()` (`FOG_TERRAIN`); v1.0.2 tested `getType()`, which
+  is the camera submersion type (NONE/WATER/LAVA), so the event never
+  matched and no fog was applied. Embeddium/Rubidium Extra read the same
+  `RenderSystem` fog values that the event writes.
 - **F3 refuses.** Pressing F3 (or F3+B) shows a fake OpenGL error in chat
   (styled like a real driver error, no mod name) and the debug
   overlay/hitboxes are forcibly cleared.
@@ -47,8 +49,9 @@ on your own PC.
   every tick and before any settings screen opens, so Sodium/Embeddium's
   toggle cannot stay on. Master and Music volume can be lowered but never
   muted: if either slider reaches 0, the last audible value is restored.
-- **Old lightning.** The bolt model is hidden. A strike flashes 2-4 times,
-  2 ticks per flash, with gaps of up to 9 ticks (Beta 1.7.3 timing).
+- **Old lightning (Beta 1.7.3-style flash sequence, not grayscale).** The
+  bolt model is hidden. A strike flashes 2-4 times, 2 ticks per flash, with
+  gaps of up to 9 ticks (Beta 1.7.3 timing).
 - **Phase 2 test event — `/hate events window_shake`.** A client-side command
   (works without cheats). If the game is fullscreen it drops to a window,
   then the OS window jerks around the screen for about 3 seconds and stops
@@ -63,6 +66,9 @@ on your own PC.
   events are un-swapped (the pack listed both open+close sounds on every
   door event, so opening sometimes played the close sound — now `.open`
   plays only `door_open`, `.close` only `door_close`, for every variant).
+  **Player footsteps louder.** The 10 `_common.*.step` events (amethyst,
+  cloth, glass, grass, gravel, metal, sand, slime, stone and wood) each
+  carry `"volume": 1.25`, so footsteps are 25% louder than vanilla.
   `music.creative`/`music.nether` no longer pool in `music.game` (that
   caused old and new songs to overlap in rotation), and newer-version
   biome-music events are removed. Files the pack references
@@ -79,6 +85,10 @@ on your own PC.
   soundtrack never feels constant.
   This mod synthesizes no audio at all.
 - **World generation, quietly wrong:**
+  - Pillager outposts and woodland mansions never spawn: their structure
+    sets (`minecraft:pillager_outposts` and `minecraft:woodland_mansions`)
+    are emptied via data overrides (`"structures": []`), so no natural
+    placements are made. Other structures (villages, etc.) are untouched.
   - Copper ore never generates.
   - Iron, gold and copper ore drop the **ore block itself** (old-style), and
     smelting/blasting that block turns it into an ingot almost instantly
@@ -91,6 +101,11 @@ on your own PC.
     was tried in v0.5.0 and removed in v1.0.2 — it failed 1.20.1's biome
     codec and crashed registry loading on Create World. The biome *name*
     still exists for `/locate`, but generates as empty green terrain.)
+  - The Dark Forest biome is remapped to Plains with a Plains-style JSON
+    override (`data/minecraft/worldgen/biome/dark_forest.json`): it uses
+    plains features, temperature and colors instead of dark-forest ones.
+    Display-name caveat: the biome ID and its name are unchanged, so F3
+    still shows "Dark Forest" even though the terrain is plains.
   - Tall grass and short-grass patches never generate (bone meal still
     works; sparse custom patches are a Phase 2 datapack task).
     Implemented as a **code** Forge biome modifier
@@ -100,8 +115,8 @@ on your own PC.
     IDs in JSON. (v0.2.0 crashed the Create World screen with
     "Unbound values in registry … placed_feature" because its datapack
     biome modifiers listed guessed feature IDs that don't exist in
-    1.20.1; fixed in v0.3.0. The mod contains no files under
-    `data/minecraft/worldgen/` and no mixins.)
+    1.20.1; fixed in v0.3.0. The tall-grass removal itself is code-only
+    (no feature IDs in JSON) and adds no mixins.)
 - **Every bed is a red bed.** All bed textures shipped in the jar are red,
   so placed beds and crafting/inventory previews are red. The old server
   block-swap is gone: it touched a live bed's other half and could break
@@ -115,6 +130,10 @@ on your own PC.
   loader/version misbehaves.
 - Grass/flower changes apply to newly generated chunks; they are feature
   removals, not count reductions, until Phase 2.
+- **Old-style lighting is not implemented.** A grayscale/torch look was
+  attempted, but the Mixin refmap/field mapping failed, so lighting stays
+  vanilla. (The lightning change is a flash sequence, not a grayscale
+  effect.)
 - Particles: explosion (old `explosion_old_*`), crit/enchanted-hit, sweep,
   crying-obsidian drips, `generic_0–7`, `flame`, `heart`, `lava`,
   `splash_0–3`, `angry`, `big_smoke_0–11` all use old textures (the last
@@ -130,6 +149,11 @@ on your own PC.
   `assets/minecraft/optifine/` — which vanilla Forge ignores (modern
   shape + old texture) but OptiFine/EMF users will see. Armadillo doesn't
   exist in 1.20.1, so it has no texture here.
+- **Item entities:** dropped blocks (`BlockItem`s) keep the vanilla 3D,
+  spinning item model; non-block items (food, tools, etc.) render as a
+  flat, camera-facing sprite with no spin, reusing the item's icon sprite
+  (cached per item, with NBT stacks resolved per stack, and the cache
+  cleared on resource reload).
 - Disable other resource packs when testing: user packs override mod
   textures/sounds, which can make the game look/sound modern again.
 

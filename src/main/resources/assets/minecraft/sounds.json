@@ -7,7 +7,8 @@
       "block/amethyst/place3",
       "block/amethyst/place4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.button.click_off": {
     "replace": true,
@@ -58,7 +59,8 @@
       "step/cloth3",
       "step/cloth4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.door.close": {
     "replace": true,
@@ -87,7 +89,8 @@
         "name": "_common.stone.step",
         "type": "event"
       }
-    ]
+    ],
+    "volume": 1.25
   },
   "_common.grass.break": {
     "replace": true,
@@ -106,7 +109,8 @@
       "step/grass3",
       "step/grass4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.gravel.break": {
     "replace": true,
@@ -125,7 +129,8 @@
       "step/gravel3",
       "step/gravel4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.metal.break": {
     "replace": true,
@@ -156,7 +161,8 @@
         "pitch": 1.5
       }
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.oof": {
     "replace": true,
@@ -183,7 +189,8 @@
       "step/sand3",
       "step/sand4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.silent": {
     "replace": true,
@@ -208,7 +215,8 @@
       "mob/slime/big3",
       "mob/slime/big4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.stone.break": {
     "replace": true,
@@ -227,7 +235,8 @@
       "step/stone3",
       "step/stone4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "_common.wood.break": {
     "replace": true,
@@ -246,7 +255,8 @@
       "step/wood3",
       "step/wood4"
     ],
-    "subtitle": "subtitles.block.generic.footsteps"
+    "subtitle": "subtitles.block.generic.footsteps",
+    "volume": 1.25
   },
   "ambient.basalt_deltas.additions": {
     "replace": true,

@@ -4,6 +4,7 @@ import org.joml.Matrix4f;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.ItemEntityRenderer;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -15,16 +16,27 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
- * Classic item-pickup look: one flat, camera-facing sprite instead of a
- * rotating 3D model. The item's particle/icon sprite is reused so no extra
- * textures or shaders are required.
+ * Classic item-pickup look for non-block items: one flat, camera-facing
+ * sprite instead of a rotating 3D model. Block items use the vanilla 3D
+ * item renderer. The item's particle/icon sprite is reused so no extra
+ * textures or shaders are required; sprites are cached per item (stacks
+ * with NBT bypass the cache) and cleared on resource reload.
  */
 public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
+    private static final Map<Item, TextureAtlasSprite> SPRITES = new ConcurrentHashMap<>();
+    private final ItemEntityRenderer vanilla;
+
     public FlatItemEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
+        this.vanilla = new ItemEntityRenderer(context);
     }
 
     @Override
@@ -35,9 +47,31 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
             return;
         }
 
+        // Blocks stay normal 3D item entities. Food and other non-block
+        // items use the flat camera-facing sprite without spinning.
+        if (stack.getItem() instanceof BlockItem) {
+            vanilla.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+            return;
+        }
+
         ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
-        BakedModel model = itemRenderer.getModel(stack, entity.level(), null, 0);
-        TextureAtlasSprite sprite = model.getParticleIcon();
+        TextureAtlasSprite sprite;
+        if (stack.getTag() != null) {
+            // NBT-driven icons (written books, banners, etc.) are resolved
+            // per stack instead of being cached by item.
+            BakedModel model = itemRenderer.getModel(stack, entity.level(), null, 0);
+            sprite = model.getParticleIcon();
+        } else {
+            Item item = stack.getItem();
+            sprite = SPRITES.get(item);
+            if (sprite == null) {
+                BakedModel model = itemRenderer.getModel(new ItemStack(item), entity.level(), null, 0);
+                sprite = model.getParticleIcon();
+                if (sprite != null) {
+                    SPRITES.put(item, sprite);
+                }
+            }
+        }
         if (sprite == null) {
             return;
         }
@@ -63,6 +97,10 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
                 sprite.getU1(), sprite.getV1(), packedLight);
 
         poseStack.popPose();
+    }
+
+    static void clearCache() {
+        SPRITES.clear();
     }
 
     @Override
