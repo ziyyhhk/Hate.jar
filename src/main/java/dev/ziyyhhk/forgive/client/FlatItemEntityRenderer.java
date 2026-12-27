@@ -75,7 +75,9 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
         consumer.vertex(matrix, x, y, 0.0F)
                 .color(1.0F, 1.0F, 1.0F, 1.0F)
                 .uv(u, v)
+                .overlayCoords(0)
                 .uv2(LightTexture.block(light), LightTexture.sky(light))
+                .normal(0.0F, 0.0F, 1.0F)
                 .endVertex();
     }
 }
