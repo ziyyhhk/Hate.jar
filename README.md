@@ -43,10 +43,12 @@ on your own PC.
   overlay/hitboxes are forcibly cleared.
 - **F5 refuses.** Third-person camera is forced back to first person with the
   same fake error.
-- **Settings stay old.** Smooth Lighting is forced off every tick and before
-  any settings screen opens, so Sodium/Embeddium's toggle cannot stay on.
-  Master and Music volume can be lowered but never muted: if either slider
-  reaches 0, the last audible value is restored.
+- **Settings stay old.** Smooth Lighting is forced off at HIGHEST priority
+  every tick and before any settings screen opens, so Sodium/Embeddium's
+  toggle cannot stay on. Master and Music volume can be lowered but never
+  muted: if either slider reaches 0, the last audible value is restored.
+- **Old lightning.** The bolt model is hidden. A strike flashes 2-4 times,
+  2 ticks per flash, with gaps of up to 9 ticks (Beta 1.7.3 timing).
 - **Phase 2 test event — `/hate events window_shake`.** A client-side command
   (works without cheats). If the game is fullscreen it drops to a window,
   then the OS window jerks around the screen for about 3 seconds and stops

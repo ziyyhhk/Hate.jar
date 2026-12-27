@@ -1,6 +1,7 @@
 package dev.ziyyhhk.forgive.client;
 
 import dev.ziyyhhk.forgive.Forgive;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
@@ -8,7 +9,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -29,6 +35,12 @@ import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
 
 /**
  * Client-side behaviour:
@@ -38,10 +50,11 @@ import java.lang.reflect.Modifier;
  *   <li>F5 (third-person camera) refuses — camera is forced back to
  *       first person and the same fake error appears.</li>
  *   <li>Fog in the Overworld is lighter and ends at 64.</li>
- *   <li>Lightning uses the vanilla bolt plus a brief screen flash
- *       (lightningFlash below); the custom blocky bolt was removed.</li>
- *   <li>Smooth Lighting is forced off, and master/music volume can never
- *       be muted.</li>
+ *   <li>Lightning is hidden and replaced by Beta 1.7.3-style repeated
+ *       sky flashes: 2-4 flashes of 2 ticks, with gaps of up to 9 ticks
+ *       (see OldLightningFlash). Smooth Lighting is forced off.</li>
+ *   <li>Smooth Lighting is forced off at HIGHEST priority, and master/music
+ *       volume can never be muted.</li>
  *   <li>Phase 2 events are triggered with /hate events &lt;name&gt;.</li>
  * </ul>
  * All sounds/music are the bundled Golden Days old sounds (see
@@ -71,7 +84,9 @@ public class ClientEvents {
     private static long lastErrorMs = 0L;
     private static boolean fogLogged = false;
     private static float lightningFlash = 0.0f;
-    private static int clientTickCount = 0;
+    private static final OldLightningFlash FLASH_SEQUENCE = new OldLightningFlash(new Random());
+    private static final Map<UUID, Long> SEEN_BOLTS = new HashMap<>();
+    private static UUID activeBolt;
     private static boolean aoWasEnabled = false;
     private static long lastMusicCheckMs = 0L;
     private static boolean musicHookDisabled = false;
@@ -118,7 +133,7 @@ public class ClientEvents {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
@@ -133,9 +148,8 @@ public class ClientEvents {
         }
 
         // These apply in-game and in menus: the options themselves are
-        // locked, not just during gameplay.
-        lockSmoothLighting(mc);
-        lockVolumes(mc);
+        // locked, not just during gameplay. onClientTickLocks at HIGHEST
+        // priority re-asserts them after every other mod's tick handler.
         slowMusic(mc);
         WindowShakeEvent.update();
 
@@ -148,23 +162,85 @@ public class ClientEvents {
         }
 
         if (mc.player == null || mc.level == null) {
+            activeBolt = null;
+            FLASH_SEQUENCE.reset();
+            lightningFlash = 0.0f;
             return;
         }
 
-        // Old lightning: watch for bolt entities nearby (cheap: every
-        // 5th tick, rendered entities only) and flash the screen.
-        clientTickCount++;
-        if (clientTickCount % 5 == 0) {
-            for (Entity entity : mc.level.entitiesForRendering()) {
-                if (entity instanceof LightningBolt
-                        && entity.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
-                    lightningFlash = 0.55f;
-                    break;
+        updateOldLightning(mc);
+    }
+
+    /**
+     * Re-assert the locked options after every other mod's tick handler so
+     * a setting cannot be flipped back on for even one tick. Also runs in
+     * menus, where the normal gameplay tick may not do the work.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onClientTickLocks(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return;
+        }
+        lockSmoothLighting(mc);
+        lockVolumes(mc);
+    }
+
+    /**
+     * Beta 1.7.3 lightning: when a bolt entity appears near the player,
+     * play its 2-4 flashes of 2 ticks. The bolt model itself is hidden by
+     * InvisibleLightningRenderer; only the sky/screen flash remains.
+     */
+    private static void updateOldLightning(Minecraft mc) {
+        long now = System.currentTimeMillis();
+        SEEN_BOLTS.entrySet().removeIf(entry -> now - entry.getValue() > 200_000L);
+
+        if (activeBolt != null && !FLASH_SEQUENCE.isActive()) {
+            activeBolt = null;
+            FLASH_SEQUENCE.reset();
+        }
+
+        List<LightningBolt> bolts = new ArrayList<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (entity instanceof LightningBolt bolt
+                    && bolt.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
+                bolts.add(bolt);
+                UUID id = bolt.getUUID();
+                if (!SEEN_BOLTS.containsKey(id)) {
+                    SEEN_BOLTS.put(id, now);
+                    if (activeBolt == null) {
+                        activeBolt = id;
+                        FLASH_SEQUENCE.start();
+                    }
                 }
             }
         }
-        if (lightningFlash > 0.01f) {
-            lightningFlash *= 0.55f;
+
+        if (activeBolt == null) {
+            lightningFlash = 0.0f;
+            return;
+        }
+
+        boolean present = false;
+        for (LightningBolt bolt : bolts) {
+            if (bolt.getUUID().equals(activeBolt)) {
+                present = true;
+                break;
+            }
+        }
+        if (!present) {
+            activeBolt = null;
+            FLASH_SEQUENCE.reset();
+            lightningFlash = 0.0f;
+            return;
+        }
+
+        lightningFlash = FLASH_SEQUENCE.tick(true) ? 0.8f : lightningFlash * 0.5f;
+        if (lightningFlash < 0.02f) {
+            lightningFlash = 0.0f;
         }
     }
 
@@ -395,15 +471,32 @@ public class ClientEvents {
     }
 
     /**
-     * Lightning: keep the vanilla bolt and add a brief screen flash in
-     * onRenderGuiPost. The custom blocky bolt was removed because it did not
-     * match the classic look.
+     * Beta 1.7.3 lightning was a sky flash, not a rendered bolt model. Hide
+     * the vanilla bolt so only the OldLightningFlash sequence is visible.
      */
     @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
         @SubscribeEvent
         public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(EntityType.ITEM, FlatItemEntityRenderer::new);
+            event.registerEntityRenderer(EntityType.LIGHTNING_BOLT, InvisibleLightningRenderer::new);
+        }
+    }
+
+    public static class InvisibleLightningRenderer extends EntityRenderer<LightningBolt> {
+        public InvisibleLightningRenderer(EntityRendererProvider.Context context) {
+            super(context);
+        }
+
+        @Override
+        public void render(LightningBolt entity, float yaw, float partialTick,
+                           PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+            // Intentionally invisible: the old effect was the flash itself.
+        }
+
+        @Override
+        public ResourceLocation getTextureLocation(LightningBolt entity) {
+            return TextureAtlas.LOCATION_BLOCKS;
         }
     }
 }
