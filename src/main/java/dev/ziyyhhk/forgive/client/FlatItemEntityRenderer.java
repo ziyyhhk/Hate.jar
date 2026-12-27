@@ -1,19 +1,20 @@
 package dev.ziyyhhk.forgive.client;
 
-import com.mojang.blaze3d.vertex.Matrix4f;
+import com.mojang.blaze3d.matrix.Matrix4f;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedModel;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.ItemEntity;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -50,18 +51,23 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
 
         float size = 0.25F;
         Matrix4f matrix = poseStack.last().pose();
-        VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutout());
+        VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(sprite.getAtlasId()));
 
         drawVertex(consumer, matrix, -size, -size,
-                sprite.getMinU(), sprite.getMaxV(), packedLight);
+                sprite.getU0(), sprite.getV1(), packedLight);
         drawVertex(consumer, matrix, -size, size,
-                sprite.getMinU(), sprite.getMinV(), packedLight);
+                sprite.getU0(), sprite.getV0(), packedLight);
         drawVertex(consumer, matrix, size, size,
-                sprite.getMaxU(), sprite.getMinV(), packedLight);
+                sprite.getU1(), sprite.getV0(), packedLight);
         drawVertex(consumer, matrix, size, -size,
-                sprite.getMaxU(), sprite.getMaxV(), packedLight);
+                sprite.getU1(), sprite.getV1(), packedLight);
 
         poseStack.popPose();
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(ItemEntity entity) {
+        return ResourceLocation.withDefaultNamespace("textures/entity/item/placeholder");
     }
 
     private static void drawVertex(VertexConsumer consumer, Matrix4f matrix,
@@ -69,7 +75,7 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
         consumer.vertex(matrix, x, y, 0.0F)
                 .color(1.0F, 1.0F, 1.0F, 1.0F)
                 .uv(u, v)
-                .uv2(LightTexture.block(light), LightTexture.face(light))
+                .uv2(LightTexture.block(light), LightTexture.sky(light))
                 .endVertex();
     }
 }
