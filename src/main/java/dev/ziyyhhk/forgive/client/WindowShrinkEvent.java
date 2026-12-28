@@ -23,11 +23,15 @@ import org.lwjgl.glfw.GLFWVidMode;
  *
  * Raw-input exception (verified in GLFW 3.3 x11_window.c): with
  * GLFW_RAW_MOUSE_MOTION on, MotionNotify is suppressed and deltas come
- * from XI2 raw device events, which do not depend on window position at
- * all. Applying the correction there injects fake deltas and spins the
- * camera (positive feedback). So correction is skipped entirely when raw
- * motion is active (queried at activation), and only applied while the
- * mouse is grabbed.
+ * from XI2 raw device events. On XWayland (Wayland sessions) GLFW's
+ * every-poll cursor-recenter warps leak into that raw stream as huge
+ * fake deltas (~window-centre offset, observed +885x+556 hands-off in
+ * SHRINKDBG logs) and spin the camera. So during this event raw input is
+ * forced OFF (option saved, set false, mouse regrabbed), restoring it
+ * afterwards. The MotionNotify path suppresses GLFW's own warps
+ * correctly, and the measured-displacement correction above cancels
+ * window-move artifacts there. Non-raw delta handling is mode-exact:
+ * correction applies only while the mouse is grabbed and raw is off.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -63,6 +67,8 @@ public final class WindowShrinkEvent {
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
     private static boolean rawMotion = false;
+    private static boolean changedRawOption = false;
+    private static boolean prevRawOption = true;
     private static long lastDbgMs = 0L;
     private static int lastWinPosX = Integer.MIN_VALUE;
     private static int lastWinPosY = Integer.MIN_VALUE;
@@ -74,6 +80,41 @@ public final class WindowShrinkEvent {
     public static void stop() {
         pending = false;
         active = false;
+        restoreRawOption();
+    }
+
+    private static void applyNonRawForEvent(Minecraft mc) {
+        if (mc == null || mc.options == null || mc.options.rawMouseInput() == null) {
+            return;
+        }
+        prevRawOption = mc.options.rawMouseInput().get();
+        if (!prevRawOption) {
+            return;
+        }
+        mc.options.rawMouseInput().set(false);
+        changedRawOption = true;
+        regrab(mc);
+    }
+
+    private static void restoreRawOption() {
+        if (!changedRawOption) {
+            return;
+        }
+        changedRawOption = false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.options == null || mc.options.rawMouseInput() == null) {
+            return;
+        }
+        mc.options.rawMouseInput().set(prevRawOption);
+        regrab(mc);
+    }
+
+    private static void regrab(Minecraft mc) {
+        if (mc.player == null || mc.screen != null || mc.mouseHandler == null) {
+            return;
+        }
+        mc.mouseHandler.releaseMouse();
+        mc.mouseHandler.grabMouse();
     }
 
     public static void start() {
@@ -113,6 +154,7 @@ public final class WindowShrinkEvent {
         long elapsed = now - startMs;
         if (elapsed >= DURATION_MS) {
             active = false;
+            restoreRawOption();
             return;
         }
         long handle = mc.getWindow().getWindow();
@@ -167,6 +209,7 @@ public final class WindowShrinkEvent {
     }
 
     private static void enforce(Minecraft mc, long handle) {
+        rawMotion = GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE;
         if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
             GLFW.glfwRestoreWindow(handle);
             return;
@@ -202,6 +245,7 @@ public final class WindowShrinkEvent {
         if (mc == null) {
             return;
         }
+        applyNonRawForEvent(mc);
         GLFWVidMode mode = GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor());
         if (mode == null) {
             return;
