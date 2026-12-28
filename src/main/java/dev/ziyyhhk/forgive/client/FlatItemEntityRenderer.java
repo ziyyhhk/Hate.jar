@@ -110,7 +110,7 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
                 .color(1.0F, 1.0F, 1.0F, 1.0F)
                 .uv(u, v)
                 .overlayCoords(0)
-                .uv2(LightTexture.block(light), LightTexture.sky(light))
+                .uv2(light)
                 .normal(0.0F, 0.0F, 1.0F)
                 .endVertex();
     }

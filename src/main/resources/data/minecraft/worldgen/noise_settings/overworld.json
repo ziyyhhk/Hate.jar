@@ -1687,7 +1687,7 @@
                           "then_run": {
                             "type": "minecraft:block",
                             "result_state": {
-                              "Name": "minecraft:grass_block"
+                              "Name": "minecraft:dirt"
                             }
                           }
                         },
@@ -2348,7 +2348,7 @@
                           "then_run": {
                             "type": "minecraft:block",
                             "result_state": {
-                              "Name": "minecraft:grass_block"
+                              "Name": "minecraft:dirt"
                             }
                           }
                         },
