@@ -1687,7 +1687,7 @@
                           "then_run": {
                             "type": "minecraft:block",
                             "result_state": {
-                              "Name": "minecraft:dirt"
+                              "Name": "minecraft:grass_block"
                             }
                           }
                         },
