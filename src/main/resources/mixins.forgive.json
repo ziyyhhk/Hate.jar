@@ -6,8 +6,7 @@
   "refmap": "mixins.forgive.refmap.json",
   "client": [
     "client.OldLightingMixin",
-    "client.ForceSteveSkinMixin",
-    "client.WindowShrinkMouseMixin"
+    "client.ForceSteveSkinMixin"
   ],
   "injectors": {
     "defaultRequire": 1

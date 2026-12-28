@@ -193,24 +193,9 @@ public final class WindowShrinkEvent {
             targetX *= f;
             targetY *= f;
         }
-        double maxStep = 700.0 * dt / 1000.0;
-        curX += clampD(targetX - curX, -maxStep, maxStep);
-        curY += clampD(targetY - curY, -maxStep, maxStep);
-
-        // Cheap safety resync: one roundtrip per 2s catches any move the WM
-        // applied differently (external drag, clamp, decoration offset).
-        if (now - lastResyncMs >= RESYNC_MS) {
-            lastResyncMs = now;
-            GLFW.glfwGetWindowPos(handle, POS, DIM);
-            int ax = POS[0];
-            int ay = DIM[0];
-            if (ax != lastSetX || ay != lastSetY) {
-                pendingShiftX += ax - lastSetX;
-                pendingShiftY += ay - lastSetY;
-                lastSetX = ax;
-                lastSetY = ay;
-            }
-        }
+        double k = 1.0 - Math.exp(-dt / 140.0);
+        curX += (targetX - curX) * k;
+        curY += (targetY - curY) * k;
 
         if (now - lastMoveMs < MOVE_MS) {
             return;
@@ -218,11 +203,7 @@ public final class WindowShrinkEvent {
         int x = clamp(baseX + (int) Math.round(curX), 0, Math.max(0, screenW - winW));
         int y = clamp(baseY + (int) Math.round(curY), 0, Math.max(0, screenH - winH));
         if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 2) {
-            int dx = x - lastSetX;
-            int dy = y - lastSetY;
             GLFW.glfwSetWindowPos(handle, x, y);
-            pendingShiftX += dx;
-            pendingShiftY += dy;
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
@@ -277,19 +258,14 @@ public final class WindowShrinkEvent {
         long handle = mc.getWindow().getWindow();
         winW = Math.min(TARGET_W, screenW);
         winH = Math.min(TARGET_H, screenH);
-        GLFW.glfwGetWindowPos(handle, POS, DIM);
-        int oldX = POS[0];
-        int oldY = DIM[0];
         GLFW.glfwSetWindowSize(handle, winW, winH);
         baseX = Math.max(0, (screenW - winW) / 2);
         baseY = Math.max(0, (screenH - winH) / 2);
         GLFW.glfwSetWindowPos(handle, baseX, baseY);
         lastSetX = baseX;
         lastSetY = baseY;
-        // Moving to the base position shifts cursor-local coordinates by
-        // -(base-old); queue that cancellation for the first mouse event.
-        pendingShiftX = baseX - oldX;
-        pendingShiftY = baseY - oldY;
+        // No camera correction queued: grabbed cursor is recentered by GLFW
+        // in client coords, so window moves produce no fake delta.
         curX = 0.0;
         curY = 0.0;
         sizeAdopted = false;
@@ -314,32 +290,7 @@ public final class WindowShrinkEvent {
      * delta is pure real mouse movement. No X11 calls happen here.
      */
     public static int[] consumeWindowShift() {
-        if (!active) {
-            pendingShiftX = 0;
-            pendingShiftY = 0;
-            return ZERO_SHIFT;
-        }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null
-                || !mc.mouseHandler.isMouseGrabbed()) {
-            pendingShiftX = 0;
-            pendingShiftY = 0;
-            return ZERO_SHIFT;
-        }
-        // Live cached GLFW field (no roundtrip): raw deltas ignore window
-        // movement, so correction must never be applied in raw mode.
-        if (GLFW.glfwGetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE) {
-            pendingShiftX = 0;
-            pendingShiftY = 0;
-            return ZERO_SHIFT;
-        }
-        if (pendingShiftX == 0 && pendingShiftY == 0) {
-            return ZERO_SHIFT;
-        }
-        int[] out = new int[]{pendingShiftX, pendingShiftY};
-        pendingShiftX = 0;
-        pendingShiftY = 0;
-        return out;
+        return ZERO_SHIFT;
     }
 
     private static double deadband(double v, double d) {
