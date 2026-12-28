@@ -46,6 +46,11 @@ public final class WindowShrinkEvent {
     private static int lastSetY = Integer.MIN_VALUE;
     private static float startYaw = 0.0f;
     private static float startPitch = 0.0f;
+    private static float smoothYaw = 0.0f;
+    private static float smoothPitch = 0.0f;
+    private static float lastRawYaw = 0.0f;
+    private static float lastRawPitch = 0.0f;
+    private static long stillMs = 0L;
 
     private WindowShrinkEvent() {
     }
@@ -103,9 +108,27 @@ public final class WindowShrinkEvent {
 
         double targetX = 0.0;
         double targetY = 0.0;
+        long dt = Math.min(now - lastUpdateMs, 100L);
+        lastUpdateMs = now;
         if (mc.player != null) {
-            double dyaw = deadband(clampAngle(mc.player.getYRot() - startYaw, 75.0), 2.0);
-            double dpitch = deadband(clampAngle(mc.player.getXRot() - startPitch, 60.0), 2.0);
+            float yaw = mc.player.getYRot();
+            float pitch = mc.player.getXRot();
+            if (dt > 0) {
+                double yawRate = Math.abs(clampAngle(yaw - lastRawYaw, 180.0)) * 1000.0 / dt;
+                double pitchRate = Math.abs(clampAngle(pitch - lastRawPitch, 180.0)) * 1000.0 / dt;
+                if (Math.max(yawRate, pitchRate) < 45.0) {
+                    stillMs += dt;
+                } else {
+                    stillMs = 0L;
+                }
+            }
+            lastRawYaw = yaw;
+            lastRawPitch = pitch;
+            double a = Math.min(1.0, dt * 0.004);
+            smoothYaw += clampAngle(yaw - smoothYaw, 180.0) * a;
+            smoothPitch += clampAngle(pitch - smoothPitch, 180.0) * a;
+            double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 4.0);
+            double dpitch = deadband(clampAngle(smoothPitch - startPitch, 60.0), 4.0);
             double travelX = Math.max(0, (screenW - winW) / 2);
             double travelY = Math.max(0, (screenH - winH) / 2);
             targetX = Math.sin(Math.toRadians(dyaw)) * travelX * 0.35;
@@ -117,11 +140,14 @@ public final class WindowShrinkEvent {
             targetX *= f;
             targetY *= f;
         }
-        long dt = Math.min(now - lastUpdateMs, 100L);
-        lastUpdateMs = now;
-        double k = 1.0 - Math.exp(-dt * 0.005);
-        curX += (targetX - curX) * k;
-        curY += (targetY - curY) * k;
+        // Move only once the view has settled. On Linux, moving the window
+        // mid-turn shifts it relative to the warped cursor, injecting fake
+        // mouse deltas that shake the camera in a feedback loop.
+        if (stillMs >= 200L) {
+            double maxStep = 80.0 * dt / 1000.0;
+            curX += clampD(targetX - curX, -maxStep, maxStep);
+            curY += clampD(targetY - curY, -maxStep, maxStep);
+        }
 
         if (now - lastMoveMs < MOVE_MS) {
             return;
@@ -195,6 +221,9 @@ public final class WindowShrinkEvent {
         if (mc.player != null) {
             startYaw = mc.player.getYRot();
             startPitch = mc.player.getXRot();
+            smoothYaw = lastRawYaw = startYaw;
+            smoothPitch = lastRawPitch = startPitch;
+            stillMs = 0L;
         }
         startMs = Util.getMillis();
         lastUpdateMs = startMs;
@@ -212,6 +241,10 @@ public final class WindowShrinkEvent {
         if (d > 180.0) d -= 360.0;
         if (d < -180.0) d += 360.0;
         return Math.max(-max, Math.min(max, d));
+    }
+
+    private static double clampD(double v, double lo, double hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     private static int clamp(int v, int lo, int hi) {
