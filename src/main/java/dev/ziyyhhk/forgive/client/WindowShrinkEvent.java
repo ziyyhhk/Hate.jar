@@ -1,5 +1,6 @@
 package dev.ziyyhhk.forgive.client;
 
+import dev.ziyyhhk.forgive.Forgive;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
@@ -69,6 +70,14 @@ public final class WindowShrinkEvent {
     private static int pendingShiftX = 0;
     private static int pendingShiftY = 0;
     private static final int[] ZERO_SHIFT = new int[]{0, 0};
+    private static double diagObsX = 0.0;
+    private static double diagObsY = 0.0;
+    private static int diagEvents = 0;
+    private static int diagDispX = 0;
+    private static int diagDispY = 0;
+    private static int diagLastX = Integer.MIN_VALUE;
+    private static int diagLastY = Integer.MIN_VALUE;
+    private static long lastDiagMs = 0L;
 
     private WindowShrinkEvent() {
     }
@@ -92,6 +101,8 @@ public final class WindowShrinkEvent {
         mc.options.rawMouseInput().set(false);
         changedRawOption = true;
         regrab(mc);
+        // Direct GLFW off: do not trust option-callback timing.
+        GLFW.glfwSetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_RAW_MOUSE_MOTION, GLFW.GLFW_FALSE);
     }
 
     private static void restoreRawOption() {
@@ -105,6 +116,10 @@ public final class WindowShrinkEvent {
         }
         mc.options.rawMouseInput().set(prevRawOption);
         regrab(mc);
+        if (mc.getWindow() != null) {
+            GLFW.glfwSetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_RAW_MOUSE_MOTION,
+                    prevRawOption ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+        }
     }
 
     private static void regrab(Minecraft mc) {
@@ -197,6 +212,18 @@ public final class WindowShrinkEvent {
         curX += (targetX - curX) * k;
         curY += (targetY - curY) * k;
 
+        if (now - lastDiagMs >= 2000L) {
+            lastDiagMs = now;
+            GLFW.glfwGetWindowPos(handle, POS, DIM);
+            float dyawD = mc.player != null ? mc.player.getYRot() : 0.0f;
+            float dpitchD = mc.player != null ? mc.player.getXRot() : 0.0f;
+            Forgive.LOGGER.info("[SHRINKDBG] raw={} req=({},{}) act=({},{}) disp=({},{}) obs=({},{}) ev={} yaw={} pitch={}",
+                    GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION),
+                    lastSetX, lastSetY, POS[0], DIM[0],
+                    diagDispX, diagDispY, (int) diagObsX, (int) diagObsY, diagEvents,
+                    dyawD, dpitchD);
+            diagObsX = 0.0; diagObsY = 0.0; diagEvents = 0; diagDispX = 0; diagDispY = 0;
+        }
         if (now - lastMoveMs < MOVE_MS) {
             return;
         }
@@ -280,6 +307,9 @@ public final class WindowShrinkEvent {
         lastEnforceMs = startMs;
         lastMoveMs = startMs;
         lastResyncMs = startMs;
+        lastDiagMs = startMs;
+        diagObsX = 0.0; diagObsY = 0.0; diagEvents = 0; diagDispX = 0; diagDispY = 0;
+        diagLastX = baseX; diagLastY = baseY;
         active = true;
     }
 
@@ -306,6 +336,12 @@ public final class WindowShrinkEvent {
      * so XWayland never clamps the warp into a mismatched event.
      */
     public static void moveWindowCompensated(long handle, int x, int y) {
+        if (diagLastX != Integer.MIN_VALUE) {
+            diagDispX += x - diagLastX;
+            diagDispY += y - diagLastY;
+        }
+        diagLastX = x;
+        diagLastY = y;
         double[] cx = new double[1];
         double[] cy = new double[1];
         GLFW.glfwGetCursorPos(handle, cx, cy);
@@ -316,6 +352,12 @@ public final class WindowShrinkEvent {
         double tx = Math.max(0.0, Math.min(Math.max(0, sw[0] - 1), cx[0]));
         double ty = Math.max(0.0, Math.min(Math.max(0, sh[0] - 1), cy[0]));
         GLFW.glfwSetCursorPos(handle, tx, ty);
+    }
+
+    public static void diagOnMove(double obsDx, double obsDy) {
+        diagObsX += obsDx;
+        diagObsY += obsDy;
+        diagEvents++;
     }
 
     private static double deadband(double v, double d) {
