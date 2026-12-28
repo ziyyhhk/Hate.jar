@@ -11,14 +11,15 @@ import org.lwjgl.glfw.GLFWVidMode;
  * look direction continuously (smoothed yaw/pitch, velocity-clamped).
  *
  * Linux physics: while the mouse is grabbed (relative mode), moving the OS
- * window by D shifts the client-coordinate frame: the next cursor-pos
- * callback reports delta = realMovement - D, a fake camera turn. The
- * previous counter-rotation approach used the wrong factor (0.6 instead
- * of Entity.turn's 0.15) and landed a tick late (onMove consumes the delta
- * immediately). Exact fix: queue each move's displacement and let
- * WindowShrinkMouseMixin subtract it from MouseHandler's stored origin
- * (xpos/ypos) at the next onMove, before the delta is computed. No
- * sensitivity math, no smoothing contamination, no timing races.
+ * window by D shifts client coordinates by -D, so the next cursor-pos
+ * callback reports delta = realMovement - D: a fake camera turn. Cancelling
+ * the *requested* displacement (Fix18) fails when the WM applies moves
+ * asynchronously/animated/rounded: the queue is consumed at the wrong time
+ * and every mismatch lands as a camera kick. Exact fix: the mixin asks for
+ * the *measured* window displacement since the previous mouse event
+ * (glfwGetWindowPos diff) and subtracts it from MouseHandler's stored
+ * origin before the delta is computed. WM animation, rounding and timing
+ * all cancel out; the camera only ever sees real mouse movement.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -26,7 +27,7 @@ public final class WindowShrinkEvent {
     private static final int TARGET_W = 854;
     private static final int TARGET_H = 480;
     private static final long ENFORCE_MS = 250L;
-    private static final long MOVE_MS = 16L;
+    private static final long MOVE_MS = 8L;
 
     private static final int[] SIZE = new int[2];
     private static final int[] POS2 = new int[2];
@@ -53,8 +54,9 @@ public final class WindowShrinkEvent {
     private static float startPitch = 0.0f;
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
-    private static int pendingShiftX = 0;
-    private static int pendingShiftY = 0;
+    private static int lastWinPosX = Integer.MIN_VALUE;
+    private static int lastWinPosY = Integer.MIN_VALUE;
+    private static final int[] ZERO_SHIFT = new int[]{0, 0};
 
     private WindowShrinkEvent() {
     }
@@ -62,7 +64,6 @@ public final class WindowShrinkEvent {
     public static void stop() {
         pending = false;
         active = false;
-        clearShift();
     }
 
     public static void start() {
@@ -135,7 +136,7 @@ public final class WindowShrinkEvent {
             targetY *= f;
         }
         {
-            double maxStep = 240.0 * dt / 1000.0;
+            double maxStep = 480.0 * dt / 1000.0;
             curX += clampD(targetX - curX, -maxStep, maxStep);
             curY += clampD(targetY - curY, -maxStep, maxStep);
         }
@@ -143,16 +144,15 @@ public final class WindowShrinkEvent {
         if (now - lastMoveMs < MOVE_MS) {
             return;
         }
-        int x = clamp(baseX + (int) Math.round(curX / 2.0) * 2, 0, Math.max(0, screenW - winW));
-        int y = clamp(baseY + (int) Math.round(curY / 2.0) * 2, 0, Math.max(0, screenH - winH));
-        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 4) {
+        int x = clamp(baseX + (int) Math.round(curX), 0, Math.max(0, screenW - winW));
+        int y = clamp(baseY + (int) Math.round(curY), 0, Math.max(0, screenH - winH));
+        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 2) {
             int dx = x - lastSetX;
             int dy = y - lastSetY;
             GLFW.glfwSetWindowPos(handle, x, y);
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
-            queueShift(dx, dy);
         }
     }
 
@@ -213,9 +213,11 @@ public final class WindowShrinkEvent {
         GLFW.glfwSetWindowPos(handle, baseX, baseY);
         int centerDx = (baseX + winW / 2) - (oldX + oldW / 2);
         int centerDy = (baseY + winH / 2) - (oldY + oldH / 2);
-        queueShift(centerDx, centerDy);
         lastSetX = baseX;
         lastSetY = baseY;
+        GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
+        lastWinPosX = WINPOS[0];
+        lastWinPosY = POS2[0];
         curX = 0.0;
         curY = 0.0;
         sizeAdopted = false;
@@ -232,34 +234,38 @@ public final class WindowShrinkEvent {
         active = true;
     }
 
+    private static final int[] WINPOS = new int[2];
+
     /**
-     * Record a window displacement of (dx,dy). The next MouseHandler.onMove
-     * callback will see cursor deltas shifted by (-dx,-dy); the mixin
-     * consumes this queue once and re-origins its stored cursor position,
-     * cancelling the fake delta exactly.
+     * Called once per MouseHandler.onMove (mixin HEAD). Returns the actual
+     * OS window displacement since the previous mouse event. The mixin
+     * subtracts it from the stored cursor origin so the computed delta is
+     * pure real mouse movement. Self-calibrating: immune to WM animation,
+     * rounding, decoration offsets and callback timing.
      */
-    private static void queueShift(int dx, int dy) {
-        pendingShiftX += dx;
-        pendingShiftY += dy;
-    }
-
-    /** Consumed once by WindowShrinkMouseMixin at onMove HEAD. */
-    public static int consumeShiftX() {
-        int v = pendingShiftX;
-        pendingShiftX = 0;
-        return v;
-    }
-
-    public static int consumeShiftY() {
-        int v = pendingShiftY;
-        pendingShiftY = 0;
-        return v;
-    }
-
-    /** Zeroes any queued shift (event end / stop). */
-    public static void clearShift() {
-        pendingShiftX = 0;
-        pendingShiftY = 0;
+    public static int[] consumeMeasuredShift() {
+        if (!active) {
+            return ZERO_SHIFT;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) {
+            return ZERO_SHIFT;
+        }
+        long handle = mc.getWindow().getWindow();
+        GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
+        if (lastWinPosX == Integer.MIN_VALUE) {
+            lastWinPosX = WINPOS[0];
+            lastWinPosY = POS2[0];
+            return ZERO_SHIFT;
+        }
+        int dx = WINPOS[0] - lastWinPosX;
+        int dy = POS2[0] - lastWinPosY;
+        lastWinPosX = WINPOS[0];
+        lastWinPosY = POS2[0];
+        if (dx == 0 && dy == 0) {
+            return ZERO_SHIFT;
+        }
+        return new int[]{dx, dy};
     }
 
     private static double deadband(double v, double d) {
