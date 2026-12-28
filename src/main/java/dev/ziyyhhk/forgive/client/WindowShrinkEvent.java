@@ -113,20 +113,32 @@ public final class WindowShrinkEvent {
         if (mc.player != null) {
             float yaw = mc.player.getYRot();
             float pitch = mc.player.getXRot();
-            if (dt > 0) {
-                double yawRate = Math.abs(clampAngle(yaw - lastRawYaw, 180.0)) * 1000.0 / dt;
-                double pitchRate = Math.abs(clampAngle(pitch - lastRawPitch, 180.0)) * 1000.0 / dt;
-                if (Math.max(yawRate, pitchRate) < 45.0) {
-                    stillMs += dt;
-                } else {
-                    stillMs = 0L;
+            if (now - lastMoveMs < 120L) {
+                // Artifact-blind window: yaw/pitch changes just after we move
+                // the window are cursor-warp fakes from the WM move, not the
+                // player. Resync and discard them so they can never feed the
+                // sway target (that loop shook the camera by itself).
+                lastRawYaw = yaw;
+                lastRawPitch = pitch;
+                smoothYaw = yaw;
+                smoothPitch = pitch;
+                stillMs = 0L;
+            } else {
+                if (dt > 0) {
+                    double yawRate = Math.abs(clampAngle(yaw - lastRawYaw, 180.0)) * 1000.0 / dt;
+                    double pitchRate = Math.abs(clampAngle(pitch - lastRawPitch, 180.0)) * 1000.0 / dt;
+                    if (Math.max(yawRate, pitchRate) < 45.0) {
+                        stillMs += dt;
+                    } else {
+                        stillMs = 0L;
+                    }
                 }
+                lastRawYaw = yaw;
+                lastRawPitch = pitch;
+                double a = Math.min(1.0, dt * 0.004);
+                smoothYaw += clampAngle(yaw - smoothYaw, 180.0) * a;
+                smoothPitch += clampAngle(pitch - smoothPitch, 180.0) * a;
             }
-            lastRawYaw = yaw;
-            lastRawPitch = pitch;
-            double a = Math.min(1.0, dt * 0.004);
-            smoothYaw += clampAngle(yaw - smoothYaw, 180.0) * a;
-            smoothPitch += clampAngle(pitch - smoothPitch, 180.0) * a;
             double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 4.0);
             double dpitch = deadband(clampAngle(smoothPitch - startPitch, 60.0), 4.0);
             double travelX = Math.max(0, (screenW - winW) / 2);
@@ -143,8 +155,8 @@ public final class WindowShrinkEvent {
         // Move only once the view has settled. On Linux, moving the window
         // mid-turn shifts it relative to the warped cursor, injecting fake
         // mouse deltas that shake the camera in a feedback loop.
-        if (stillMs >= 200L) {
-            double maxStep = 80.0 * dt / 1000.0;
+        if (stillMs >= 250L) {
+            double maxStep = 120.0 * dt / 1000.0;
             curX += clampD(targetX - curX, -maxStep, maxStep);
             curY += clampD(targetY - curY, -maxStep, maxStep);
         }
