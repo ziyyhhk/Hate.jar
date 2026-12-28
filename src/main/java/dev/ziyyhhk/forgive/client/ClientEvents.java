@@ -163,7 +163,7 @@ public class ClientEvents {
         // priority re-asserts them after every other mod's tick handler.
         slowMusic(mc);
         WindowShakeEvent.update();
-        WindowShrinkEvent.updateFromTick();
+        WindowShrinkEvent.update();
 
         suppressDebug(mc);
 

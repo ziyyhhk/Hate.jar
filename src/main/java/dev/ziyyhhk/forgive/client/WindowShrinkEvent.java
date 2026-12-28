@@ -11,15 +11,14 @@ import org.lwjgl.glfw.GLFWVidMode;
  * look direction continuously (smoothed yaw/pitch, velocity-clamped).
  *
  * Linux physics: while the mouse is grabbed (relative mode), moving the OS
- * window by D injects a fake camera delta of about -D (cursor stays put,
- * window centre moves). Fighting it with gates/blind windows kills sync;
- * re-centring the cursor does not help (relative mode ignores/warps it
- * back). So instead: move in small steps and counter-rotate the player by
- * the exact amount the move will inject, using MouseHandler's own math
- * (factor = ((sens*0.6)+0.2)^3 * 8 * 0.6 degrees per cursor pixel, before
- * its internal smoothing). Compensation is queued and applied at the next
- * client tick end, after that tick's mouse consumption and before render,
- * so the fake delta and its cancellation land in the same frame.
+ * window by D shifts the client-coordinate frame: the next cursor-pos
+ * callback reports delta = realMovement - D, a fake camera turn. The
+ * previous counter-rotation approach used the wrong factor (0.6 instead
+ * of Entity.turn's 0.15) and landed a tick late (onMove consumes the delta
+ * immediately). Exact fix: queue each move's displacement and let
+ * WindowShrinkMouseMixin subtract it from MouseHandler's stored origin
+ * (xpos/ypos) at the next onMove, before the delta is computed. No
+ * sensitivity math, no smoothing contamination, no timing races.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -27,7 +26,7 @@ public final class WindowShrinkEvent {
     private static final int TARGET_W = 854;
     private static final int TARGET_H = 480;
     private static final long ENFORCE_MS = 250L;
-    private static final long MOVE_MS = 33L;
+    private static final long MOVE_MS = 16L;
 
     private static final int[] SIZE = new int[2];
     private static final int[] POS2 = new int[2];
@@ -54,8 +53,8 @@ public final class WindowShrinkEvent {
     private static float startPitch = 0.0f;
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
-    private static double pendingYawDeg = 0.0;
-    private static double pendingPitchDeg = 0.0;
+    private static int pendingShiftX = 0;
+    private static int pendingShiftY = 0;
 
     private WindowShrinkEvent() {
     }
@@ -63,6 +62,7 @@ public final class WindowShrinkEvent {
     public static void stop() {
         pending = false;
         active = false;
+        clearShift();
     }
 
     public static void start() {
@@ -77,12 +77,6 @@ public final class WindowShrinkEvent {
         pending = true;
         active = false;
         pendingUntilMs = Util.getMillis() + SETTLE_MS;
-    }
-
-    /** Called at client tick END: apply queued compensation first. */
-    public static void updateFromTick() {
-        applyPendingCompensation();
-        update();
     }
 
     public static void update() {
@@ -158,7 +152,7 @@ public final class WindowShrinkEvent {
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
-            queueCompensation(mc, dx, dy);
+            queueShift(dx, dy);
         }
     }
 
@@ -219,7 +213,7 @@ public final class WindowShrinkEvent {
         GLFW.glfwSetWindowPos(handle, baseX, baseY);
         int centerDx = (baseX + winW / 2) - (oldX + oldW / 2);
         int centerDy = (baseY + winH / 2) - (oldY + oldH / 2);
-        queueCompensation(mc, centerDx, centerDy);
+        queueShift(centerDx, centerDy);
         lastSetX = baseX;
         lastSetY = baseY;
         curX = 0.0;
@@ -239,37 +233,33 @@ public final class WindowShrinkEvent {
     }
 
     /**
-     * A window move of (dx,dy) will inject a fake cursor delta of (-dx,-dy)
-     * at the next mouse poll. Queue the exact counter-rotation now; it is
-     * applied at the next tick end, after that tick's mouse consumption.
+     * Record a window displacement of (dx,dy). The next MouseHandler.onMove
+     * callback will see cursor deltas shifted by (-dx,-dy); the mixin
+     * consumes this queue once and re-origins its stored cursor position,
+     * cancelling the fake delta exactly.
      */
-    private static void queueCompensation(Minecraft mc, int dx, int dy) {
-        if (mc == null || mc.player == null || (dx == 0 && dy == 0)) {
-            return;
-        }
-        double sens = mc.options.sensitivity().get();
-        double base = sens * 0.6 + 0.2;
-        double k = base * base * base * 8.0 * 0.6;
-        pendingYawDeg += dx * k;
-        double pitch = dy * k;
-        if (mc.options.invertYMouse().get()) {
-            pitch = -pitch;
-        }
-        pendingPitchDeg += pitch;
+    private static void queueShift(int dx, int dy) {
+        pendingShiftX += dx;
+        pendingShiftY += dy;
     }
 
-    private static void applyPendingCompensation() {
-        if (pendingYawDeg == 0.0 && pendingPitchDeg == 0.0) {
-            return;
-        }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && mc.player != null) {
-            mc.player.setYRot(mc.player.getYRot() + (float) pendingYawDeg);
-            float p = mc.player.getXRot() + (float) pendingPitchDeg;
-            mc.player.setXRot(Math.max(-90.0f, Math.min(90.0f, p)));
-        }
-        pendingYawDeg = 0.0;
-        pendingPitchDeg = 0.0;
+    /** Consumed once by WindowShrinkMouseMixin at onMove HEAD. */
+    public static int consumeShiftX() {
+        int v = pendingShiftX;
+        pendingShiftX = 0;
+        return v;
+    }
+
+    public static int consumeShiftY() {
+        int v = pendingShiftY;
+        pendingShiftY = 0;
+        return v;
+    }
+
+    /** Zeroes any queued shift (event end / stop). */
+    public static void clearShift() {
+        pendingShiftX = 0;
+        pendingShiftY = 0;
     }
 
     private static double deadband(double v, double d) {
