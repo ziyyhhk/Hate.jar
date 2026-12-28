@@ -494,11 +494,17 @@ public class ClientEvents {
     @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
         @SubscribeEvent
-        public static void registerShaders(RegisterShadersEvent event) throws java.io.IOException {
-            event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(Forgive.MODID, "flat_item"),
-                    DefaultVertexFormat.POSITION_COLOR_TEX),
-                    shader -> FlatItemEntityRenderer.SHADER = shader);
+        public static void registerShaders(RegisterShadersEvent event) {
+            try {
+                event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                        new ResourceLocation(Forgive.MODID, "flat_item"),
+                        DefaultVertexFormat.POSITION_COLOR_TEX),
+                        shader -> FlatItemEntityRenderer.SHADER = shader);
+            } catch (Exception e) {
+                // Never crash on a bad shader: SHADER stays null and flat
+                // items fall back to the vanilla 3D renderer.
+                Forgive.LOGGER.warn("[Forgive] flat_item shader unavailable, flat items fall back to 3D", e);
+            }
         }
 
         @SubscribeEvent

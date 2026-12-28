@@ -4,8 +4,8 @@
         "srcrgb": "srcalpha",
         "dstrgb": "1-srcalpha"
     },
-    "vertex": "flat_item",
-    "fragment": "flat_item",
+    "vertex": "forgive:flat_item",
+    "fragment": "forgive:flat_item",
     "attributes": [
         "Position",
         "UV0",
