@@ -7,14 +7,19 @@ import org.lwjgl.glfw.GLFWVidMode;
 
 /**
  * Phase 2 event: force a small windowed window for 60 seconds. Trying to go
- * fullscreen/maximise during the event is undone. The window sways with the
- * player's view (eased, clamped on-screen).
- * Linux note: never fight the window manager per-frame. The real size is
- * adopted once after activation (Linux WMs adjust for decorations), size /
- * fullscreen enforcement runs at most 4x/sec with tolerance, and position
- * updates are deadbanded + throttled. Per-frame glfwSetWindowSize/Pos on
- * Linux makes the WM reconfigure constantly and can feed mouse-delta
- * spikes back into the camera, shaking/rotating the view by itself.
+ * fullscreen/maximise during the event is undone. The window follows the
+ * look direction continuously (smoothed yaw/pitch, velocity-clamped).
+ *
+ * Linux physics: while the mouse is grabbed (relative mode), moving the OS
+ * window by D injects a fake camera delta of about -D (cursor stays put,
+ * window centre moves). Fighting it with gates/blind windows kills sync;
+ * re-centring the cursor does not help (relative mode ignores/warps it
+ * back). So instead: move in small steps and counter-rotate the player by
+ * the exact amount the move will inject, using MouseHandler's own math
+ * (factor = ((sens*0.6)+0.2)^3 * 8 * 0.6 degrees per cursor pixel, before
+ * its internal smoothing). Compensation is queued and applied at the next
+ * client tick end, after that tick's mouse consumption and before render,
+ * so the fake delta and its cancellation land in the same frame.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -22,9 +27,10 @@ public final class WindowShrinkEvent {
     private static final int TARGET_W = 854;
     private static final int TARGET_H = 480;
     private static final long ENFORCE_MS = 250L;
-    private static final long MOVE_MS = 50L;
+    private static final long MOVE_MS = 33L;
 
     private static final int[] SIZE = new int[2];
+    private static final int[] POS2 = new int[2];
 
     private static boolean pending = false;
     private static boolean active = false;
@@ -48,9 +54,8 @@ public final class WindowShrinkEvent {
     private static float startPitch = 0.0f;
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
-    private static float lastRawYaw = 0.0f;
-    private static float lastRawPitch = 0.0f;
-    private static long stillMs = 0L;
+    private static double pendingYawDeg = 0.0;
+    private static double pendingPitchDeg = 0.0;
 
     private WindowShrinkEvent() {
     }
@@ -72,6 +77,12 @@ public final class WindowShrinkEvent {
         pending = true;
         active = false;
         pendingUntilMs = Util.getMillis() + SETTLE_MS;
+    }
+
+    /** Called at client tick END: apply queued compensation first. */
+    public static void updateFromTick() {
+        applyPendingCompensation();
+        update();
     }
 
     public static void update() {
@@ -113,30 +124,15 @@ public final class WindowShrinkEvent {
         if (mc.player != null) {
             float yaw = mc.player.getYRot();
             float pitch = mc.player.getXRot();
-            if (now - lastMoveMs < 80L) {
-                // Backup artifact rejection: just after a window move the
-                // cursor-warp can still leak a fake delta on some WMs.
-                // Resync and discard it for the sway target. The primary fix
-                // is glfwSetCursorPos(center) after every move below, which
-                // removes the artifact at the source so sway can follow the
-                // look direction continuously without shaking the camera.
-                lastRawYaw = yaw;
-                lastRawPitch = pitch;
-                smoothYaw = yaw;
-                smoothPitch = pitch;
-            } else {
-                lastRawYaw = yaw;
-                lastRawPitch = pitch;
-                double a = Math.min(1.0, dt * 0.007);
-                smoothYaw += clampAngle(yaw - smoothYaw, 180.0) * a;
-                smoothPitch += clampAngle(pitch - smoothPitch, 180.0) * a;
-            }
-            double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 3.0);
-            double dpitch = deadband(clampAngle(smoothPitch - startPitch, 60.0), 3.0);
+            double a = Math.min(1.0, dt * 0.008);
+            smoothYaw += clampAngle(yaw - smoothYaw, 360.0) * a;
+            smoothPitch += clampAngle(pitch - smoothPitch, 360.0) * a;
+            double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 2.5);
+            double dpitch = deadband(clampAngle(smoothPitch - startPitch, 60.0), 2.5);
             double travelX = Math.max(0, (screenW - winW) / 2);
             double travelY = Math.max(0, (screenH - winH) / 2);
-            targetX = Math.sin(Math.toRadians(dyaw)) * travelX * 0.35;
-            targetY = Math.sin(Math.toRadians(dpitch)) * travelY * 0.35;
+            targetX = Math.sin(Math.toRadians(dyaw)) * travelX * 0.5;
+            targetY = Math.sin(Math.toRadians(dpitch)) * travelY * 0.5;
         }
         long remaining = DURATION_MS - elapsed;
         if (remaining < 1000L) {
@@ -144,11 +140,8 @@ public final class WindowShrinkEvent {
             targetX *= f;
             targetY *= f;
         }
-        // Continuous follow, velocity-clamped. No stillness gate: that made
-        // the window freeze while turning (no sync). Camera safety comes
-        // from re-centring the cursor after each move (below).
         {
-            double maxStep = 180.0 * dt / 1000.0;
+            double maxStep = 240.0 * dt / 1000.0;
             curX += clampD(targetX - curX, -maxStep, maxStep);
             curY += clampD(targetY - curY, -maxStep, maxStep);
         }
@@ -158,15 +151,14 @@ public final class WindowShrinkEvent {
         }
         int x = clamp(baseX + (int) Math.round(curX / 2.0) * 2, 0, Math.max(0, screenW - winW));
         int y = clamp(baseY + (int) Math.round(curY / 2.0) * 2, 0, Math.max(0, screenH - winH));
-        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 3) {
+        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 4) {
+            int dx = x - lastSetX;
+            int dy = y - lastSetY;
             GLFW.glfwSetWindowPos(handle, x, y);
-            // Re-centre cursor in the moved window: without this, X11 cursor
-            // warp leaks the window displacement as fake mouse movement and
-            // shakes/rotates the camera. This kills the artifact at source.
-            GLFW.glfwSetCursorPos(handle, winW / 2.0, winH / 2.0);
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
+            queueCompensation(mc, dx, dy);
         }
     }
 
@@ -201,8 +193,6 @@ public final class WindowShrinkEvent {
         }
     }
 
-    private static final int[] POS2 = new int[2];
-
     private static void activate() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
@@ -217,10 +207,19 @@ public final class WindowShrinkEvent {
         winW = Math.min(TARGET_W, screenW);
         winH = Math.min(TARGET_H, screenH);
         long handle = mc.getWindow().getWindow();
+        GLFW.glfwGetWindowPos(handle, POS2, SIZE);
+        int oldX = POS2[0];
+        int oldY = SIZE[0];
+        GLFW.glfwGetWindowSize(handle, SIZE, POS2);
+        int oldW = SIZE[0];
+        int oldH = SIZE[1];
         GLFW.glfwSetWindowSize(handle, winW, winH);
         baseX = Math.max(0, (screenW - winW) / 2);
         baseY = Math.max(0, (screenH - winH) / 2);
         GLFW.glfwSetWindowPos(handle, baseX, baseY);
+        int centerDx = (baseX + winW / 2) - (oldX + oldW / 2);
+        int centerDy = (baseY + winH / 2) - (oldY + oldH / 2);
+        queueCompensation(mc, centerDx, centerDy);
         lastSetX = baseX;
         lastSetY = baseY;
         curX = 0.0;
@@ -229,15 +228,48 @@ public final class WindowShrinkEvent {
         if (mc.player != null) {
             startYaw = mc.player.getYRot();
             startPitch = mc.player.getXRot();
-            smoothYaw = lastRawYaw = startYaw;
-            smoothPitch = lastRawPitch = startPitch;
-            stillMs = 0L;
+            smoothYaw = startYaw;
+            smoothPitch = startPitch;
         }
         startMs = Util.getMillis();
         lastUpdateMs = startMs;
         lastEnforceMs = startMs;
         lastMoveMs = startMs;
         active = true;
+    }
+
+    /**
+     * A window move of (dx,dy) will inject a fake cursor delta of (-dx,-dy)
+     * at the next mouse poll. Queue the exact counter-rotation now; it is
+     * applied at the next tick end, after that tick's mouse consumption.
+     */
+    private static void queueCompensation(Minecraft mc, int dx, int dy) {
+        if (mc == null || mc.player == null || (dx == 0 && dy == 0)) {
+            return;
+        }
+        double sens = mc.options.sensitivity().get();
+        double base = sens * 0.6 + 0.2;
+        double k = base * base * base * 8.0 * 0.6;
+        pendingYawDeg += dx * k;
+        double pitch = dy * k;
+        if (mc.options.invertMouseY().get()) {
+            pitch = -pitch;
+        }
+        pendingPitchDeg += pitch;
+    }
+
+    private static void applyPendingCompensation() {
+        if (pendingYawDeg == 0.0 && pendingPitchDeg == 0.0) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.player != null) {
+            mc.player.setYRot(mc.player.getYRot() + (float) pendingYawDeg);
+            float p = mc.player.getXRot() + (float) pendingPitchDeg;
+            mc.player.setXRot(Math.max(-90.0f, Math.min(90.0f, p)));
+        }
+        pendingYawDeg = 0.0;
+        pendingPitchDeg = 0.0;
     }
 
     private static double deadband(double v, double d) {
