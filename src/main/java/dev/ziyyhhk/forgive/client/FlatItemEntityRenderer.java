@@ -44,10 +44,7 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
             RenderType.CompositeState.builder()
                     .setShaderState(new RenderType.ShaderStateShard(() -> SHADER))
                     .setTextureState(new RenderType.TextureStateShard(TextureAtlas.LOCATION_BLOCKS, false, false))
-                    .setTransparencyState(RenderType.TRANSLUCENT_TRANSPARENCY)
-                    .setCullState(RenderType.NO_CULL)
-                    .setLightmapState(RenderType.NO_LIGHTMAP)
-                    .setOverlayState(RenderType.NO_OVERLAY)
+                    .setCullState(new RenderType.CullStateShard(false))
                     .createCompositeState(false));
     private static final Map<Item, TextureAtlasSprite> SPRITES = new ConcurrentHashMap<>();
     private final ItemEntityRenderer vanilla;
