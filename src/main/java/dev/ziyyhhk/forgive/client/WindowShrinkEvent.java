@@ -208,6 +208,8 @@ public final class WindowShrinkEvent {
             targetX *= f;
             targetY *= f;
         }
+        targetX = 0.0;
+        targetY = 0.0; // static window: zero displacement => zero fake delta, camera cannot lock
         double k = 1.0 - Math.exp(-dt / 140.0);
         curX += (targetX - curX) * k;
         curY += (targetY - curY) * k;
