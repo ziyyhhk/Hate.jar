@@ -32,6 +32,16 @@ import org.lwjgl.glfw.GLFWVidMode;
  * correctly, and the measured-displacement correction above cancels
  * window-move artifacts there. Non-raw delta handling is mode-exact:
  * correction applies only while the mouse is grabbed and raw is off.
+ *
+ * Wayland sessions (XDG_SESSION_TYPE=wayland / WAYLAND_DISPLAY set; game
+ * runs via XWayland under the Cutefish compositor): the compositor owns
+ * window placement and ignores XWayland client move requests - verified
+ * frame-by-frame: window frame pixel-identical for 14s while sway
+ * requested ±100px moves. The requests only churn pointer/configure
+ * events (stutter, FPS loss, camera drift) with zero visual motion.
+ * Wayland protocol has no client absolute positioning, so on Wayland
+ * this event makes NO size/position calls: forced non-raw input (clean
+ * camera) + fullscreen-undo only. Sway is impossible there by design.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -40,6 +50,9 @@ public final class WindowShrinkEvent {
     private static final int TARGET_H = 480;
     private static final long ENFORCE_MS = 250L;
     private static final long MOVE_MS = 16L;
+    private static final boolean WAYLAND_SESSION =
+            "wayland".equalsIgnoreCase(System.getenv("XDG_SESSION_TYPE"))
+                    || System.getenv("WAYLAND_DISPLAY") != null;
 
     private static final int[] SIZE = new int[2];
     private static final int[] POS2 = new int[2];
@@ -196,6 +209,9 @@ public final class WindowShrinkEvent {
             curY += clampD(targetY - curY, -maxStep, maxStep);
         }
 
+        if (WAYLAND_SESSION) {
+            return;
+        }
         if (now - lastMoveMs < MOVE_MS) {
             return;
         }
@@ -219,7 +235,12 @@ public final class WindowShrinkEvent {
         }
         if (mc.getWindow().isFullscreen()) {
             mc.getWindow().toggleFullScreen();
-            GLFW.glfwSetWindowSize(handle, winW, winH);
+            if (!WAYLAND_SESSION) {
+                GLFW.glfwSetWindowSize(handle, winW, winH);
+            }
+            return;
+        }
+        if (WAYLAND_SESSION) {
             return;
         }
         if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE) {
@@ -255,23 +276,27 @@ public final class WindowShrinkEvent {
         }
         screenW = mode.width();
         screenH = mode.height();
-        winW = Math.min(TARGET_W, screenW);
-        winH = Math.min(TARGET_H, screenH);
         long handle = mc.getWindow().getWindow();
-        GLFW.glfwGetWindowPos(handle, POS2, SIZE);
-        int oldX = POS2[0];
-        int oldY = SIZE[0];
-        GLFW.glfwGetWindowSize(handle, SIZE, POS2);
-        int oldW = SIZE[0];
-        int oldH = SIZE[1];
-        GLFW.glfwSetWindowSize(handle, winW, winH);
-        baseX = Math.max(0, (screenW - winW) / 2);
-        baseY = Math.max(0, (screenH - winH) / 2);
-        GLFW.glfwSetWindowPos(handle, baseX, baseY);
-        int centerDx = (baseX + winW / 2) - (oldX + oldW / 2);
-        int centerDy = (baseY + winH / 2) - (oldY + oldH / 2);
-        lastSetX = baseX;
-        lastSetY = baseY;
+        if (WAYLAND_SESSION) {
+            GLFW.glfwGetWindowSize(handle, SIZE, POS2);
+            winW = SIZE[0];
+            winH = SIZE[1];
+            baseX = 0;
+            baseY = 0;
+            lastSetX = 0;
+            lastSetY = 0;
+        } else {
+            winW = Math.min(TARGET_W, screenW);
+            winH = Math.min(TARGET_H, screenH);
+            GLFW.glfwGetWindowPos(handle, POS2, SIZE);
+            GLFW.glfwGetWindowSize(handle, SIZE, POS2);
+            GLFW.glfwSetWindowSize(handle, winW, winH);
+            baseX = Math.max(0, (screenW - winW) / 2);
+            baseY = Math.max(0, (screenH - winH) / 2);
+            GLFW.glfwSetWindowPos(handle, baseX, baseY);
+            lastSetX = baseX;
+            lastSetY = baseY;
+        }
         GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
         lastWinPosX = WINPOS[0];
         lastWinPosY = POS2[0];
@@ -310,7 +335,7 @@ public final class WindowShrinkEvent {
      * rounding, decoration offsets and callback timing.
      */
     public static int[] consumeMeasuredShift() {
-        if (!active || rawMotion) {
+        if (!active || rawMotion || WAYLAND_SESSION) {
             return ZERO_SHIFT;
         }
         Minecraft mc = Minecraft.getInstance();
