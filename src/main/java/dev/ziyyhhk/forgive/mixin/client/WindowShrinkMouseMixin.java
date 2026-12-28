@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Cancels the fake camera delta injected by OS window moves (window_shrink
  * event) at the source. When the window moves by D, client coordinates
  * shift by -D and the next onMove delta reads (real - D). Subtracting the
- * measured D from the stored last cursor position before the delta is
- * computed makes the reported delta exactly the real movement. During the
- * event raw input is forced off (see WindowShrinkEvent), so this
- * MotionNotify path is the one that runs; measurement is throttled inside
- * WindowShrinkEvent to avoid per-event X11 roundtrips.
+ * accumulated window displacement (tracked from the exact moves requested by
+ * WindowShrinkEvent, no X roundtrips) from the stored origin before the
+ * delta is computed makes the reported delta exactly the real movement.
+ * During the event raw input is forced off (see WindowShrinkEvent), so this
+ * MotionNotify path is the one that runs.
  */
 @Mixin(MouseHandler.class)
 public abstract class WindowShrinkMouseMixin {
@@ -25,7 +25,7 @@ public abstract class WindowShrinkMouseMixin {
 
     @Inject(method = "onMove", at = @At("HEAD"))
     private void forgive$reoriginAfterWindowMove(long window, double x, double y, CallbackInfo ci) {
-        int[] shift = WindowShrinkEvent.consumeMeasuredShift();
+        int[] shift = WindowShrinkEvent.consumeWindowShift();
         if (shift[0] != 0) {
             xpos -= shift[0];
         }

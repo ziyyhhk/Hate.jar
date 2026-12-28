@@ -21,6 +21,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -447,25 +449,14 @@ public class ClientEvents {
         }
     }
 
-    /**
-     * Lighter gray/cool fog for the overworld. The distance event only sets
-     * the plane; color is a separate event.
-     */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onComputeFogColor(ViewportEvent.ComputeFogColor event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
-            return;
-        }
-        event.setRed(0.60f);
-        event.setGreen(0.64f);
-        event.setBlue(0.70f);
-    }
-
-    // LOWEST so we run after other mods' fog handlers and win. receiveCanceled
-    // keeps us alive if another mod cancelled the event first. The mode is
-    // FogMode (FOG_SKY/FOG_TERRAIN); getType() is the camera submersion type
-    // (NONE/WATER/LAVA), which is why the old string check never matched.
+    // Old Minecraft (Beta/1.7.x) air fog: linear, starting at 75% of the
+    // render distance and fully opaque at the render distance (old
+    // EntityRenderer: setFogStart(far * 0.75F); setFogEnd(far); where
+    // far = renderDistanceChunks * 16). Fog COLOR is left to vanilla
+    // FogRenderer, which already uses the old formula: biome fog colour
+    // (#c0d8ff), day/night darkening, sunrise/sunset orange toward the
+    // sun, rain, and blending toward sky colour by render distance. The
+    // old constant gray override + fixed 8-64 wall killed all of that.
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public static void onRenderFog(ViewportEvent.RenderFog event) {
         Minecraft mc = Minecraft.getInstance();
@@ -478,12 +469,19 @@ public class ClientEvents {
         if (event.getMode() != FogRenderer.FogMode.FOG_TERRAIN) {
             return;
         }
-        event.setNearPlaneDistance(8.0f);
-        event.setFarPlaneDistance(64.0f);
+        if (event.getType() != FogType.NONE) {
+            return; // keep vanilla water / lava / powder snow fog
+        }
+        if (mc.player.hasEffect(MobEffects.BLINDNESS) || mc.player.hasEffect(MobEffects.DARKNESS)) {
+            return; // keep effect fog intact
+        }
+        float far = mc.options.getEffectiveRenderDistance() * 16.0f;
+        event.setNearPlaneDistance(far * 0.75f);
+        event.setFarPlaneDistance(far);
         event.setCanceled(true);
         if (!fogLogged) {
             fogLogged = true;
-            Forgive.LOGGER.info("[Forgive] fog applied (terrain 8-64, lighter)");
+            Forgive.LOGGER.info("[Forgive] old air fog applied ({}..{} blocks)", far * 0.75f, far);
         }
     }
 

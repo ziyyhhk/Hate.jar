@@ -10,38 +10,24 @@ import org.lwjgl.glfw.GLFWVidMode;
  * fullscreen/maximise during the event is undone. The window follows the
  * look direction continuously (smoothed yaw/pitch, velocity-clamped).
  *
- * Linux physics: while the mouse is grabbed (relative mode), moving the OS
+ * Linux/XWayland mouse physics: while the mouse is grabbed, moving the OS
  * window by D shifts client coordinates by -D, so the next cursor-pos
- * callback reports delta = realMovement - D: a fake camera turn. Cancelling
- * the *requested* displacement (Fix18) fails when the WM applies moves
- * asynchronously/animated/rounded: the queue is consumed at the wrong time
- * and every mismatch lands as a camera kick. Exact fix: the mixin asks for
- * the *measured* window displacement since the previous mouse event
- * (glfwGetWindowPos diff) and subtracts it from MouseHandler's stored
- * origin before the delta is computed. WM animation, rounding and timing
- * all cancel out; the camera only ever sees real mouse movement.
+ * callback reports delta = realMovement - D: a fake camera turn. The mixin
+ * subtracts the window displacement from MouseHandler's stored origin
+ * before the delta is computed. Displacement is tracked from the exact
+ * moves requested here (XMoveWindow is applied synchronously by X11 /
+ * XWayland: verified instant on Cutefish), so there are ZERO X roundtrips
+ * in the mouse path; a cheap glfwGetWindowPos resync every 2s catches any
+ * external/unexpected move. Earlier builds measured glfwGetWindowPos per
+ * mouse event (XTranslateCoordinates roundtrip, 500+/s) which stalled the
+ * render thread and dropped FPS to single digits.
  *
- * Raw-input exception (verified in GLFW 3.3 x11_window.c): with
- * GLFW_RAW_MOUSE_MOTION on, MotionNotify is suppressed and deltas come
- * from XI2 raw device events. On XWayland (Wayland sessions) GLFW's
- * every-poll cursor-recenter warps leak into that raw stream as huge
- * fake deltas (~window-centre offset, observed +885x+556 hands-off in
- * SHRINKDBG logs) and spin the camera. So during this event raw input is
- * forced OFF (option saved, set false, mouse regrabbed), restoring it
- * afterwards. The MotionNotify path suppresses GLFW's own warps
- * correctly, and the measured-displacement correction above cancels
- * window-move artifacts there. Non-raw delta handling is mode-exact:
- * correction applies only while the mouse is grabbed and raw is off.
- *
- * Wayland sessions (XDG_SESSION_TYPE=wayland / WAYLAND_DISPLAY set; game
- * runs via XWayland under the Cutefish compositor): the compositor owns
- * window placement and ignores XWayland client move requests - verified
- * frame-by-frame: window frame pixel-identical for 14s while sway
- * requested ±100px moves. The requests only churn pointer/configure
- * events (stutter, FPS loss, camera drift) with zero visual motion.
- * Wayland protocol has no client absolute positioning, so on Wayland
- * this event makes NO size/position calls: forced non-raw input (clean
- * camera) + fullscreen-undo only. Sway is impossible there by design.
+ * Raw mode: with GLFW_RAW_MOUSE_MOTION on, deltas come from XI2 raw device
+ * events. On XWayland GLFW's every-poll cursor-recenter warps leak into
+ * that raw stream as huge fake deltas and spin the camera, so during this
+ * event raw input is forced OFF (option saved, set false, mouse regrabbed)
+ * and restored afterwards. The non-raw MotionNotify path then cancels
+ * window moves cleanly.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -50,12 +36,10 @@ public final class WindowShrinkEvent {
     private static final int TARGET_H = 480;
     private static final long ENFORCE_MS = 250L;
     private static final long MOVE_MS = 16L;
-    private static final boolean WAYLAND_SESSION =
-            "wayland".equalsIgnoreCase(System.getenv("XDG_SESSION_TYPE"))
-                    || System.getenv("WAYLAND_DISPLAY") != null;
+    private static final long RESYNC_MS = 2_000L;
 
-    private static final int[] SIZE = new int[2];
-    private static final int[] POS2 = new int[2];
+    private static final int[] POS = new int[2];
+    private static final int[] DIM = new int[2];
 
     private static boolean pending = false;
     private static boolean active = false;
@@ -64,6 +48,7 @@ public final class WindowShrinkEvent {
     private static long startMs = 0L;
     private static long lastEnforceMs = 0L;
     private static long lastMoveMs = 0L;
+    private static long lastResyncMs = 0L;
     private static int baseX = 0;
     private static int baseY = 0;
     private static int winW = TARGET_W;
@@ -79,15 +64,10 @@ public final class WindowShrinkEvent {
     private static float startPitch = 0.0f;
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
-    private static boolean rawMotion = false;
     private static boolean changedRawOption = false;
     private static boolean prevRawOption = true;
     private static int pendingShiftX = 0;
     private static int pendingShiftY = 0;
-    private static long lastMeasureMs = 0L;
-    private static boolean needsSeed = true;
-    private static int lastWinPosX = Integer.MIN_VALUE;
-    private static int lastWinPosY = Integer.MIN_VALUE;
     private static final int[] ZERO_SHIFT = new int[]{0, 0};
 
     private WindowShrinkEvent() {
@@ -96,6 +76,8 @@ public final class WindowShrinkEvent {
     public static void stop() {
         pending = false;
         active = false;
+        pendingShiftX = 0;
+        pendingShiftY = 0;
         restoreRawOption();
     }
 
@@ -170,8 +152,16 @@ public final class WindowShrinkEvent {
         long elapsed = now - startMs;
         if (elapsed >= DURATION_MS) {
             active = false;
+            pendingShiftX = 0;
+            pendingShiftY = 0;
             restoreRawOption();
             return;
+        }
+        // While a menu/chat is open the cursor is absolute; drop any queued
+        // correction so it cannot leak into gameplay after grabMouse().
+        if (mc.mouseHandler != null && !mc.mouseHandler.isMouseGrabbed()) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
         }
         long handle = mc.getWindow().getWindow();
 
@@ -187,7 +177,7 @@ public final class WindowShrinkEvent {
         if (mc.player != null) {
             float yaw = mc.player.getYRot();
             float pitch = mc.player.getXRot();
-            double a = Math.min(1.0, dt * 0.008);
+            double a = Math.min(1.0, dt * 0.02);
             smoothYaw += clampAngle(yaw - smoothYaw, 360.0) * a;
             smoothPitch += clampAngle(pitch - smoothPitch, 360.0) * a;
             double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 2.5);
@@ -203,15 +193,25 @@ public final class WindowShrinkEvent {
             targetX *= f;
             targetY *= f;
         }
-        {
-            double maxStep = 700.0 * dt / 1000.0;
-            curX += clampD(targetX - curX, -maxStep, maxStep);
-            curY += clampD(targetY - curY, -maxStep, maxStep);
+        double maxStep = 700.0 * dt / 1000.0;
+        curX += clampD(targetX - curX, -maxStep, maxStep);
+        curY += clampD(targetY - curY, -maxStep, maxStep);
+
+        // Cheap safety resync: one roundtrip per 2s catches any move the WM
+        // applied differently (external drag, clamp, decoration offset).
+        if (now - lastResyncMs >= RESYNC_MS) {
+            lastResyncMs = now;
+            GLFW.glfwGetWindowPos(handle, POS, DIM);
+            int ax = POS[0];
+            int ay = DIM[0];
+            if (ax != lastSetX || ay != lastSetY) {
+                pendingShiftX += ax - lastSetX;
+                pendingShiftY += ay - lastSetY;
+                lastSetX = ax;
+                lastSetY = ay;
+            }
         }
 
-        if (WAYLAND_SESSION) {
-            return;
-        }
         if (now - lastMoveMs < MOVE_MS) {
             return;
         }
@@ -221,6 +221,8 @@ public final class WindowShrinkEvent {
             int dx = x - lastSetX;
             int dy = y - lastSetY;
             GLFW.glfwSetWindowPos(handle, x, y);
+            pendingShiftX += dx;
+            pendingShiftY += dy;
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
@@ -228,19 +230,13 @@ public final class WindowShrinkEvent {
     }
 
     private static void enforce(Minecraft mc, long handle) {
-        rawMotion = GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE;
         if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
             GLFW.glfwRestoreWindow(handle);
             return;
         }
         if (mc.getWindow().isFullscreen()) {
             mc.getWindow().toggleFullScreen();
-            if (!WAYLAND_SESSION) {
-                GLFW.glfwSetWindowSize(handle, winW, winH);
-            }
-            return;
-        }
-        if (WAYLAND_SESSION) {
+            GLFW.glfwSetWindowSize(handle, winW, winH);
             return;
         }
         if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE) {
@@ -248,18 +244,20 @@ public final class WindowShrinkEvent {
             GLFW.glfwSetWindowSize(handle, winW, winH);
             return;
         }
-        GLFW.glfwGetWindowSize(handle, SIZE, POS2);
+        GLFW.glfwGetWindowSize(handle, DIM, POS);
+        int w = DIM[0];
+        int h = POS[0];
         if (!sizeAdopted) {
-            if (SIZE[0] >= 16 && SIZE[1] >= 16) {
-                winW = SIZE[0];
-                winH = SIZE[1];
+            if (w >= 16 && h >= 16) {
+                winW = w;
+                winH = h;
                 baseX = clamp(baseX, 0, Math.max(0, screenW - winW));
                 baseY = clamp(baseY, 0, Math.max(0, screenH - winH));
                 sizeAdopted = true;
             }
             return;
         }
-        if (Math.abs(SIZE[0] - winW) > 8 || Math.abs(SIZE[1] - winH) > 8) {
+        if (Math.abs(w - winW) > 8 || Math.abs(h - winH) > 8) {
             GLFW.glfwSetWindowSize(handle, winW, winH);
         }
     }
@@ -277,38 +275,21 @@ public final class WindowShrinkEvent {
         screenW = mode.width();
         screenH = mode.height();
         long handle = mc.getWindow().getWindow();
-        if (WAYLAND_SESSION) {
-            GLFW.glfwGetWindowSize(handle, SIZE, POS2);
-            winW = SIZE[0];
-            winH = SIZE[1];
-            baseX = 0;
-            baseY = 0;
-            lastSetX = 0;
-            lastSetY = 0;
-        } else {
-            winW = Math.min(TARGET_W, screenW);
-            winH = Math.min(TARGET_H, screenH);
-            GLFW.glfwGetWindowPos(handle, POS2, SIZE);
-            GLFW.glfwGetWindowSize(handle, SIZE, POS2);
-            GLFW.glfwSetWindowSize(handle, winW, winH);
-            baseX = Math.max(0, (screenW - winW) / 2);
-            baseY = Math.max(0, (screenH - winH) / 2);
-            GLFW.glfwSetWindowPos(handle, baseX, baseY);
-            lastSetX = baseX;
-            lastSetY = baseY;
-        }
-        GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
-        lastWinPosX = WINPOS[0];
-        lastWinPosY = POS2[0];
-        pendingShiftX = 0;
-        pendingShiftY = 0;
-        lastMeasureMs = Util.getMillis();
-        needsSeed = false;
-        rawMotion = GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE;
-        dev.ziyyhhk.forgive.Forgive.LOGGER.info("[SHRINKDBG] activate rawMotion={} winPos={}x{} size={}x{} sens={} grabbed={}",
-                rawMotion, WINPOS[0], POS2[0], winW, winH,
-                mc.options.sensitivity().get(),
-                mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed());
+        winW = Math.min(TARGET_W, screenW);
+        winH = Math.min(TARGET_H, screenH);
+        GLFW.glfwGetWindowPos(handle, POS, DIM);
+        int oldX = POS[0];
+        int oldY = DIM[0];
+        GLFW.glfwSetWindowSize(handle, winW, winH);
+        baseX = Math.max(0, (screenW - winW) / 2);
+        baseY = Math.max(0, (screenH - winH) / 2);
+        GLFW.glfwSetWindowPos(handle, baseX, baseY);
+        lastSetX = baseX;
+        lastSetY = baseY;
+        // Moving to the base position shifts cursor-local coordinates by
+        // -(base-old); queue that cancellation for the first mouse event.
+        pendingShiftX = baseX - oldX;
+        pendingShiftY = baseY - oldY;
         curX = 0.0;
         curY = 0.0;
         sizeAdopted = false;
@@ -322,51 +303,35 @@ public final class WindowShrinkEvent {
         lastUpdateMs = startMs;
         lastEnforceMs = startMs;
         lastMoveMs = startMs;
+        lastResyncMs = startMs;
         active = true;
     }
 
-    private static final int[] WINPOS = new int[2];
-
     /**
-     * Called once per MouseHandler.onMove (mixin HEAD). Returns the actual
-     * OS window displacement since the previous mouse event. The mixin
-     * subtracts it from the stored cursor origin so the computed delta is
-     * pure real mouse movement. Self-calibrating: immune to WM animation,
-     * rounding, decoration offsets and callback timing.
+     * Called at the head of MouseHandler.onMove. Returns the accumulated OS
+     * window displacement (requested moves since the last mouse event) that
+     * the mixin subtracts from MouseHandler's stored origin so the computed
+     * delta is pure real mouse movement. No X11 calls happen here.
      */
-    public static int[] consumeMeasuredShift() {
-        if (!active || rawMotion || WAYLAND_SESSION) {
+    public static int[] consumeWindowShift() {
+        if (!active) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
             return ZERO_SHIFT;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null) {
-            return ZERO_SHIFT;
-        }
-        if (!mc.mouseHandler.isMouseGrabbed()) {
+        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null
+                || !mc.mouseHandler.isMouseGrabbed()) {
             pendingShiftX = 0;
             pendingShiftY = 0;
-            needsSeed = true;
             return ZERO_SHIFT;
         }
-        long now = Util.getMillis();
-        long handle = mc.getWindow().getWindow();
-        if (needsSeed) {
-            GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
-            lastWinPosX = WINPOS[0];
-            lastWinPosY = POS2[0];
-            lastMeasureMs = now;
-            needsSeed = false;
+        // Live cached GLFW field (no roundtrip): raw deltas ignore window
+        // movement, so correction must never be applied in raw mode.
+        if (GLFW.glfwGetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
             return ZERO_SHIFT;
-        }
-        // Throttle the X11/XWayland roundtrip: at most ~31 measures/sec.
-        // Per-event queries (500+/s) stall the main thread and tank FPS.
-        if (now - lastMeasureMs >= 32L) {
-            GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
-            pendingShiftX += WINPOS[0] - lastWinPosX;
-            pendingShiftY += POS2[0] - lastWinPosY;
-            lastWinPosX = WINPOS[0];
-            lastWinPosY = POS2[0];
-            lastMeasureMs = now;
         }
         if (pendingShiftX == 0 && pendingShiftY == 0) {
             return ZERO_SHIFT;
