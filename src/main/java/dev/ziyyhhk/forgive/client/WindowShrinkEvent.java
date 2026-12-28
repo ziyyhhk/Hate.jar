@@ -63,6 +63,7 @@ public final class WindowShrinkEvent {
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
     private static boolean rawMotion = false;
+    private static long lastDbgMs = 0L;
     private static int lastWinPosX = Integer.MIN_VALUE;
     private static int lastWinPosY = Integer.MIN_VALUE;
     private static final int[] ZERO_SHIFT = new int[]{0, 0};
@@ -228,6 +229,10 @@ public final class WindowShrinkEvent {
         lastWinPosX = WINPOS[0];
         lastWinPosY = POS2[0];
         rawMotion = GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE;
+        dev.ziyyhhk.forgive.Forgive.LOGGER.info("[SHRINKDBG] activate rawMotion={} winPos={}x{} size={}x{} sens={} grabbed={}",
+                rawMotion, WINPOS[0], POS2[0], winW, winH,
+                mc.options.sensitivity().get(),
+                mc.mouseHandler != null && mc.mouseHandler.isMouseGrabbed());
         curX = 0.0;
         curY = 0.0;
         sizeAdopted = false;
@@ -276,6 +281,12 @@ public final class WindowShrinkEvent {
         int dy = POS2[0] - lastWinPosY;
         lastWinPosX = WINPOS[0];
         lastWinPosY = POS2[0];
+        long dbgNow = Util.getMillis();
+        if (dbgNow - lastDbgMs >= 100L && (dx != 0 || dy != 0)) {
+            lastDbgMs = dbgNow;
+            dev.ziyyhhk.forgive.Forgive.LOGGER.info("[SHRINKDBG] shift dx={} dy={} winPos={}x{} raw={}",
+                    dx, dy, WINPOS[0], POS2[0], rawMotion);
+        }
         if (dx == 0 && dy == 0) {
             return ZERO_SHIFT;
         }

@@ -23,9 +23,20 @@ public abstract class WindowShrinkMouseMixin {
     @Shadow private double xpos;
     @Shadow private double ypos;
 
+    private static long forgive$lastDbgMs = 0L;
+
     @Inject(method = "onMove", at = @At("HEAD"))
     private void forgive$reoriginAfterWindowMove(long window, double x, double y, CallbackInfo ci) {
         int[] shift = WindowShrinkEvent.consumeMeasuredShift();
+        long dbgNow = System.currentTimeMillis();
+        if (dbgNow - forgive$lastDbgMs >= 100L) {
+            forgive$lastDbgMs = dbgNow;
+            dev.ziyyhhk.forgive.Forgive.LOGGER.info("[SHRINKDBG] onMove x={} y={} xpos={} ypos={} delta={}x{} shift={}x{}",
+                    String.format("%.1f", x), String.format("%.1f", y),
+                    String.format("%.1f", xpos), String.format("%.1f", ypos),
+                    String.format("%.1f", x - xpos), String.format("%.1f", y - ypos),
+                    shift[0], shift[1]);
+        }
         if (shift[0] != 0) {
             xpos -= shift[0];
         }
