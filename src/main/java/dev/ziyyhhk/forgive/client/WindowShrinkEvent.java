@@ -20,6 +20,14 @@ import org.lwjgl.glfw.GLFWVidMode;
  * (glfwGetWindowPos diff) and subtracts it from MouseHandler's stored
  * origin before the delta is computed. WM animation, rounding and timing
  * all cancel out; the camera only ever sees real mouse movement.
+ *
+ * Raw-input exception (verified in GLFW 3.3 x11_window.c): with
+ * GLFW_RAW_MOUSE_MOTION on, MotionNotify is suppressed and deltas come
+ * from XI2 raw device events, which do not depend on window position at
+ * all. Applying the correction there injects fake deltas and spins the
+ * camera (positive feedback). So correction is skipped entirely when raw
+ * motion is active (queried at activation), and only applied while the
+ * mouse is grabbed.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
@@ -54,6 +62,7 @@ public final class WindowShrinkEvent {
     private static float startPitch = 0.0f;
     private static float smoothYaw = 0.0f;
     private static float smoothPitch = 0.0f;
+    private static boolean rawMotion = false;
     private static int lastWinPosX = Integer.MIN_VALUE;
     private static int lastWinPosY = Integer.MIN_VALUE;
     private static final int[] ZERO_SHIFT = new int[]{0, 0};
@@ -218,6 +227,7 @@ public final class WindowShrinkEvent {
         GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
         lastWinPosX = WINPOS[0];
         lastWinPosY = POS2[0];
+        rawMotion = GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE;
         curX = 0.0;
         curY = 0.0;
         sizeAdopted = false;
@@ -247,8 +257,12 @@ public final class WindowShrinkEvent {
         if (!active) {
             return ZERO_SHIFT;
         }
+        if (rawMotion) {
+            return ZERO_SHIFT;
+        }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getWindow() == null) {
+        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null
+                || !mc.mouseHandler.isMouseGrabbed()) {
             return ZERO_SHIFT;
         }
         long handle = mc.getWindow().getWindow();
