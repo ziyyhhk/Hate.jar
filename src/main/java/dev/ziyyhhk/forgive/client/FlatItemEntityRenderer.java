@@ -85,6 +85,9 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
 
         float size = 0.25F;
         Matrix4f matrix = poseStack.last().pose();
+        // FULL_BRIGHT samples lightmap texel (15,15); OldLightingMixin makes
+        // the whole lightmap neutral grayscale, so this stays untinted white
+        // instead of the vanilla warm tint (which turned flat items red).
         VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(sprite.atlasLocation()));
 
         drawVertex(consumer, matrix, -size, -size,

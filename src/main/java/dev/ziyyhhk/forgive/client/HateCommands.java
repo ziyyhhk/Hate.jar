@@ -26,9 +26,16 @@ public final class HateCommands {
                 .then(Commands.literal("events")
                         .then(Commands.argument("event", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                        new String[]{"window_shake"}, builder))
+                                        new String[]{"window_shake", "window_shrink", "minimize"}, builder))
                                 .executes(context -> {
                                     String name = StringArgumentType.getString(context, "event");
+                                    if ("window_shrink".equalsIgnoreCase(name) || "minimize".equalsIgnoreCase(name)) {
+                                        WindowShrinkEvent.start();
+                                        context.getSource().sendSuccess(
+                                                () -> Component.literal("Hate event: window_shrink"),
+                                                false);
+                                        return 1;
+                                    }
                                     if ("window_shake".equalsIgnoreCase(name)) {
                                         WindowShakeEvent.start();
                                         context.getSource().sendSuccess(

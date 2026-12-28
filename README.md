@@ -58,6 +58,8 @@ on your own PC.
   (works without cheats). If the game is fullscreen it drops to a window,
   then the OS window jerks around the screen for about 3 seconds and stops
   back at its original position. The game stays windowed afterwards.
+- **Phase 2 test event — `/hate events window_shrink` (alias `minimize`).** Forces a small 854x480 windowed window for 60 seconds: fullscreen/maximise/resize attempts are immediately undone, and the window sways (eased, on-screen) toward wherever you look — left/right/up/down. After the minute the lock releases.
+
 - **Old sounds — everything.** Golden Days' old sound set ships too:
   its `sounds.json` remaps hundreds of events to alpha-era files
   (hurt → old `hit`, steps/digs per material, doors, chests, splashes…).

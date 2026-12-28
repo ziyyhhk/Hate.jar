@@ -160,6 +160,7 @@ public class ClientEvents {
         // priority re-asserts them after every other mod's tick handler.
         slowMusic(mc);
         WindowShakeEvent.update();
+        WindowShrinkEvent.update();
 
         suppressDebug(mc);
 
@@ -204,18 +205,18 @@ public class ClientEvents {
      */
     private static void updateOldLightning(Minecraft mc) {
         long now = System.currentTimeMillis();
-        SEEN_BOLTS.entrySet().removeIf(entry -> now - entry.getValue() > 200_000L);
+        if (SEEN_BOLTS.size() > 64) {
+            SEEN_BOLTS.entrySet().removeIf(entry -> now - entry.getValue() > 200_000L);
+        }
 
         if (activeBolt != null && !FLASH_SEQUENCE.isActive()) {
             activeBolt = null;
             FLASH_SEQUENCE.reset();
         }
 
-        List<LightningBolt> bolts = new ArrayList<>();
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity instanceof LightningBolt bolt
-                    && bolt.distanceToSqr(mc.player) < 1024.0 * 1024.0) {
-                bolts.add(bolt);
+        List<LightningBolt> bolts = mc.level.getEntitiesOfClass(LightningBolt.class,
+                mc.player.getBoundingBox().inflate(128.0D));
+        for (LightningBolt bolt : bolts) {
                 UUID id = bolt.getUUID();
                 if (!SEEN_BOLTS.containsKey(id)) {
                     SEEN_BOLTS.put(id, now);
@@ -224,7 +225,6 @@ public class ClientEvents {
                         FLASH_SEQUENCE.start();
                     }
                 }
-            }
         }
 
         if (activeBolt == null) {
@@ -382,11 +382,17 @@ public class ClientEvents {
         // Per-frame update so the window motion is smooth; the client tick
         // also calls this as a fallback when the GUI is hidden.
         WindowShakeEvent.update();
+        WindowShrinkEvent.update();
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.level == null || mc.player == null) {
             return;
         }
         if (mc.level.dimension() != Level.OVERWORLD) {
+            return;
+        }
+        // A screen-space veil would also dim torch-lit caves/interiors,
+        // where the old sky-darkness lightmap never applied. Sky only.
+        if (!mc.level.canSeeSky(mc.player.blockPosition())) {
             return;
         }
         long time = Math.floorMod(mc.level.getDayTime(), 24000L);
@@ -405,7 +411,7 @@ public class ClientEvents {
         if (night <= 0.01f) {
             return;
         }
-        int alpha = (int) (night * 0.55f * 255.0f);
+        int alpha = (int) (night * 0.40f * 255.0f);
         var gui = event.getGuiGraphics();
         gui.fill(0, 0, gui.guiWidth(), gui.guiHeight(), (alpha << 24) | 0x01020A);
     }

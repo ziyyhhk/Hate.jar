@@ -25,7 +25,13 @@ public final class WindowShakeEvent {
     private WindowShakeEvent() {
     }
 
+    public static void stop() {
+        pending = false;
+        active = false;
+    }
+
     public static void start() {
+        WindowShrinkEvent.stop();
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return;
