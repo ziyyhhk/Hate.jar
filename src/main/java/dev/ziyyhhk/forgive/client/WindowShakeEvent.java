@@ -76,7 +76,7 @@ public final class WindowShakeEvent {
         long elapsed = Util.getMillis() - startMs;
         if (elapsed >= DURATION_MS) {
             active = false;
-            GLFW.glfwSetWindowPos(handle, baseX, baseY);
+            WindowShrinkEvent.moveWindowCompensated(handle, baseX, baseY);
             return;
         }
         double t = elapsed / 1000.0;
@@ -88,6 +88,6 @@ public final class WindowShakeEvent {
         double dy = (Math.cos(t * 1.7) * 45.0
                 + Math.cos(t * 19.0) * 8.0
                 + Math.sin(t * 31.0) * 4.0) * fade;
-        GLFW.glfwSetWindowPos(handle, baseX + (int) Math.round(dx), baseY + (int) Math.round(dy));
+        WindowShrinkEvent.moveWindowCompensated(handle, baseX + (int) Math.round(dx), baseY + (int) Math.round(dy));
     }
 }

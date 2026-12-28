@@ -203,7 +203,7 @@ public final class WindowShrinkEvent {
         int x = clamp(baseX + (int) Math.round(curX), 0, Math.max(0, screenW - winW));
         int y = clamp(baseY + (int) Math.round(curY), 0, Math.max(0, screenH - winH));
         if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 2) {
-            GLFW.glfwSetWindowPos(handle, x, y);
+            moveWindowCompensated(handle, x, y);
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
@@ -261,7 +261,7 @@ public final class WindowShrinkEvent {
         GLFW.glfwSetWindowSize(handle, winW, winH);
         baseX = Math.max(0, (screenW - winW) / 2);
         baseY = Math.max(0, (screenH - winH) / 2);
-        GLFW.glfwSetWindowPos(handle, baseX, baseY);
+        moveWindowCompensated(handle, baseX, baseY);
         lastSetX = baseX;
         lastSetY = baseY;
         // No camera correction queued: grabbed cursor is recentered by GLFW
@@ -291,6 +291,31 @@ public final class WindowShrinkEvent {
      */
     public static int[] consumeWindowShift() {
         return ZERO_SHIFT;
+    }
+
+    /**
+     * Move the OS window without injecting a fake mouse delta. GLFW 3.3.1
+     * X11 disabled-cursor mode never recenters per motion: the physical
+     * cursor keeps its root position when the window moves, so the next
+     * MotionNotify reports client delta = realMovement - windowDelta, and
+     * the camera gets pushed back toward the follow anchor (pitch locks
+     * level). Warping the cursor by the same client offset right after the
+     * move cancels that: GLFW tags its own warp (warpCursorPos) and
+     * reports no motion for it, and the following real motion is measured
+     * from the restored client position. Target clamped inside the window
+     * so XWayland never clamps the warp into a mismatched event.
+     */
+    public static void moveWindowCompensated(long handle, int x, int y) {
+        double[] cx = new double[1];
+        double[] cy = new double[1];
+        GLFW.glfwGetCursorPos(handle, cx, cy);
+        int[] sw = new int[1];
+        int[] sh = new int[1];
+        GLFW.glfwGetWindowSize(handle, sw, sh);
+        GLFW.glfwSetWindowPos(handle, x, y);
+        double tx = Math.max(0.0, Math.min(Math.max(0, sw[0] - 1), cx[0]));
+        double ty = Math.max(0.0, Math.min(Math.max(0, sh[0] - 1), cy[0]));
+        GLFW.glfwSetCursorPos(handle, tx, ty);
     }
 
     private static double deadband(double v, double d) {
