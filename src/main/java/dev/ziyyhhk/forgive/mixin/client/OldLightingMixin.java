@@ -33,7 +33,10 @@ public abstract class OldLightingMixin {
                 int g = (p >>> 8) & 0xFF;
                 int b = (p >>> 16) & 0xFF;
                 int gray = (r + g + b) / 3;
-                lightPixels.setPixelRGBA(x, y, (a << 24) | (gray << 16) | (gray << 8) | gray);
+                // Keep genuinely bright pixels (torch/lava block light) warm and
+                // bright; only desaturate the dimmer ambient/block-light values.
+                int fixed = gray >= 200 ? p : (a << 24) | (gray << 16) | (gray << 8) | gray;
+                lightPixels.setPixelRGBA(x, y, fixed);
             }
         }
         lightTexture.upload();
