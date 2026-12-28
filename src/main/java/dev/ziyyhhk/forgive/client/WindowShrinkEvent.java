@@ -113,34 +113,26 @@ public final class WindowShrinkEvent {
         if (mc.player != null) {
             float yaw = mc.player.getYRot();
             float pitch = mc.player.getXRot();
-            if (now - lastMoveMs < 120L) {
-                // Artifact-blind window: yaw/pitch changes just after we move
-                // the window are cursor-warp fakes from the WM move, not the
-                // player. Resync and discard them so they can never feed the
-                // sway target (that loop shook the camera by itself).
+            if (now - lastMoveMs < 80L) {
+                // Backup artifact rejection: just after a window move the
+                // cursor-warp can still leak a fake delta on some WMs.
+                // Resync and discard it for the sway target. The primary fix
+                // is glfwSetCursorPos(center) after every move below, which
+                // removes the artifact at the source so sway can follow the
+                // look direction continuously without shaking the camera.
                 lastRawYaw = yaw;
                 lastRawPitch = pitch;
                 smoothYaw = yaw;
                 smoothPitch = pitch;
-                stillMs = 0L;
             } else {
-                if (dt > 0) {
-                    double yawRate = Math.abs(clampAngle(yaw - lastRawYaw, 180.0)) * 1000.0 / dt;
-                    double pitchRate = Math.abs(clampAngle(pitch - lastRawPitch, 180.0)) * 1000.0 / dt;
-                    if (Math.max(yawRate, pitchRate) < 45.0) {
-                        stillMs += dt;
-                    } else {
-                        stillMs = 0L;
-                    }
-                }
                 lastRawYaw = yaw;
                 lastRawPitch = pitch;
-                double a = Math.min(1.0, dt * 0.004);
+                double a = Math.min(1.0, dt * 0.007);
                 smoothYaw += clampAngle(yaw - smoothYaw, 180.0) * a;
                 smoothPitch += clampAngle(pitch - smoothPitch, 180.0) * a;
             }
-            double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 4.0);
-            double dpitch = deadband(clampAngle(smoothPitch - startPitch, 60.0), 4.0);
+            double dyaw = deadband(clampAngle(smoothYaw - startYaw, 75.0), 3.0);
+            double dpitch = deadband(clampAngle(smoothPitch - startPitch, 60.0), 3.0);
             double travelX = Math.max(0, (screenW - winW) / 2);
             double travelY = Math.max(0, (screenH - winH) / 2);
             targetX = Math.sin(Math.toRadians(dyaw)) * travelX * 0.35;
@@ -152,11 +144,11 @@ public final class WindowShrinkEvent {
             targetX *= f;
             targetY *= f;
         }
-        // Move only once the view has settled. On Linux, moving the window
-        // mid-turn shifts it relative to the warped cursor, injecting fake
-        // mouse deltas that shake the camera in a feedback loop.
-        if (stillMs >= 250L) {
-            double maxStep = 120.0 * dt / 1000.0;
+        // Continuous follow, velocity-clamped. No stillness gate: that made
+        // the window freeze while turning (no sync). Camera safety comes
+        // from re-centring the cursor after each move (below).
+        {
+            double maxStep = 180.0 * dt / 1000.0;
             curX += clampD(targetX - curX, -maxStep, maxStep);
             curY += clampD(targetY - curY, -maxStep, maxStep);
         }
@@ -164,10 +156,14 @@ public final class WindowShrinkEvent {
         if (now - lastMoveMs < MOVE_MS) {
             return;
         }
-        int x = clamp(baseX + (int) Math.round(curX / 4.0) * 4, 0, Math.max(0, screenW - winW));
-        int y = clamp(baseY + (int) Math.round(curY / 4.0) * 4, 0, Math.max(0, screenH - winH));
-        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 6) {
+        int x = clamp(baseX + (int) Math.round(curX / 2.0) * 2, 0, Math.max(0, screenW - winW));
+        int y = clamp(baseY + (int) Math.round(curY / 2.0) * 2, 0, Math.max(0, screenH - winH));
+        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 3) {
             GLFW.glfwSetWindowPos(handle, x, y);
+            // Re-centre cursor in the moved window: without this, X11 cursor
+            // warp leaks the window displacement as fake mouse movement and
+            // shakes/rotates the camera. This kills the artifact at source.
+            GLFW.glfwSetCursorPos(handle, winW / 2.0, winH / 2.0);
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
