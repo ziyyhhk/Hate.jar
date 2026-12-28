@@ -39,7 +39,7 @@ public final class WindowShrinkEvent {
     private static final int TARGET_W = 854;
     private static final int TARGET_H = 480;
     private static final long ENFORCE_MS = 250L;
-    private static final long MOVE_MS = 8L;
+    private static final long MOVE_MS = 16L;
 
     private static final int[] SIZE = new int[2];
     private static final int[] POS2 = new int[2];
@@ -69,7 +69,10 @@ public final class WindowShrinkEvent {
     private static boolean rawMotion = false;
     private static boolean changedRawOption = false;
     private static boolean prevRawOption = true;
-    private static long lastDbgMs = 0L;
+    private static int pendingShiftX = 0;
+    private static int pendingShiftY = 0;
+    private static long lastMeasureMs = 0L;
+    private static boolean needsSeed = true;
     private static int lastWinPosX = Integer.MIN_VALUE;
     private static int lastWinPosY = Integer.MIN_VALUE;
     private static final int[] ZERO_SHIFT = new int[]{0, 0};
@@ -188,7 +191,7 @@ public final class WindowShrinkEvent {
             targetY *= f;
         }
         {
-            double maxStep = 480.0 * dt / 1000.0;
+            double maxStep = 700.0 * dt / 1000.0;
             curX += clampD(targetX - curX, -maxStep, maxStep);
             curY += clampD(targetY - curY, -maxStep, maxStep);
         }
@@ -272,6 +275,10 @@ public final class WindowShrinkEvent {
         GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
         lastWinPosX = WINPOS[0];
         lastWinPosY = POS2[0];
+        pendingShiftX = 0;
+        pendingShiftY = 0;
+        lastMeasureMs = Util.getMillis();
+        needsSeed = false;
         rawMotion = GLFW.glfwGetInputMode(handle, GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE;
         dev.ziyyhhk.forgive.Forgive.LOGGER.info("[SHRINKDBG] activate rawMotion={} winPos={}x{} size={}x{} sens={} grabbed={}",
                 rawMotion, WINPOS[0], POS2[0], winW, winH,
@@ -303,38 +310,46 @@ public final class WindowShrinkEvent {
      * rounding, decoration offsets and callback timing.
      */
     public static int[] consumeMeasuredShift() {
-        if (!active) {
-            return ZERO_SHIFT;
-        }
-        if (rawMotion) {
+        if (!active || rawMotion) {
             return ZERO_SHIFT;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null
-                || !mc.mouseHandler.isMouseGrabbed()) {
+        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null) {
             return ZERO_SHIFT;
         }
+        if (!mc.mouseHandler.isMouseGrabbed()) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
+            needsSeed = true;
+            return ZERO_SHIFT;
+        }
+        long now = Util.getMillis();
         long handle = mc.getWindow().getWindow();
-        GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
-        if (lastWinPosX == Integer.MIN_VALUE) {
+        if (needsSeed) {
+            GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
             lastWinPosX = WINPOS[0];
             lastWinPosY = POS2[0];
+            lastMeasureMs = now;
+            needsSeed = false;
             return ZERO_SHIFT;
         }
-        int dx = WINPOS[0] - lastWinPosX;
-        int dy = POS2[0] - lastWinPosY;
-        lastWinPosX = WINPOS[0];
-        lastWinPosY = POS2[0];
-        long dbgNow = Util.getMillis();
-        if (dbgNow - lastDbgMs >= 100L && (dx != 0 || dy != 0)) {
-            lastDbgMs = dbgNow;
-            dev.ziyyhhk.forgive.Forgive.LOGGER.info("[SHRINKDBG] shift dx={} dy={} winPos={}x{} raw={}",
-                    dx, dy, WINPOS[0], POS2[0], rawMotion);
+        // Throttle the X11/XWayland roundtrip: at most ~31 measures/sec.
+        // Per-event queries (500+/s) stall the main thread and tank FPS.
+        if (now - lastMeasureMs >= 32L) {
+            GLFW.glfwGetWindowPos(handle, WINPOS, POS2);
+            pendingShiftX += WINPOS[0] - lastWinPosX;
+            pendingShiftY += POS2[0] - lastWinPosY;
+            lastWinPosX = WINPOS[0];
+            lastWinPosY = POS2[0];
+            lastMeasureMs = now;
         }
-        if (dx == 0 && dy == 0) {
+        if (pendingShiftX == 0 && pendingShiftY == 0) {
             return ZERO_SHIFT;
         }
-        return new int[]{dx, dy};
+        int[] out = new int[]{pendingShiftX, pendingShiftY};
+        pendingShiftX = 0;
+        pendingShiftY = 0;
+        return out;
     }
 
     private static double deadband(double v, double d) {
