@@ -1,7 +1,9 @@
 package dev.ziyyhhk.forgive.client;
 
 import dev.ziyyhhk.forgive.Forgive;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
@@ -23,6 +25,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.ScreenEvent;
@@ -490,6 +493,14 @@ public class ClientEvents {
      */
     @Mod.EventBusSubscriber(modid = Forgive.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class ClientModEvents {
+        @SubscribeEvent
+        public static void registerShaders(RegisterShadersEvent event) throws java.io.IOException {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(Forgive.MODID, "flat_item"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX),
+                    shader -> FlatItemEntityRenderer.SHADER = shader);
+        }
+
         @SubscribeEvent
         public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(EntityType.ITEM, FlatItemEntityRenderer::new);

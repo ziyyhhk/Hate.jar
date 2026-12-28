@@ -12,7 +12,10 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.renderer.LightTexture;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.util.Mth;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -31,6 +34,21 @@ import java.util.concurrent.ConcurrentHashMap;
  * with NBT bypass the cache).
  */
 public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
+    // No-lightmap shader (assets/forgive/shaders/core/flat_item.*): texture x
+    // vertex colour only. The vanilla entity shader samples the lightmap,
+    // whose full-bright texel is warm-tinted (and Embeddium can rewrite the
+    // lightmap after our grayscale mixin), which turned flat items red.
+    public static ShaderInstance SHADER = null;
+    private static final RenderType FLAT_TYPE = RenderType.create("hate_flat_item",
+            DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 256, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(new RenderType.ShaderStateShard(() -> SHADER))
+                    .setTextureState(new RenderType.TextureStateShard(TextureAtlas.LOCATION_BLOCKS, false, false))
+                    .setTransparencyState(RenderType.TRANSLUCENT_TRANSPARENCY)
+                    .setCullState(RenderType.NO_CULL)
+                    .setLightmapState(RenderType.NO_LIGHTMAP)
+                    .setOverlayState(RenderType.NO_OVERLAY)
+                    .createCompositeState(false));
     private static final Map<Item, TextureAtlasSprite> SPRITES = new ConcurrentHashMap<>();
     private final ItemEntityRenderer vanilla;
 
@@ -75,6 +93,10 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
         if (sprite == null) {
             return;
         }
+        if (SHADER == null) {
+            vanilla.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+            return;
+        }
 
         float age = entity.getAge() + partialTicks;
         float hover = Mth.sin((float) (age / 10.0F + entity.getBbHeight())) * 0.1F + 0.1F;
@@ -85,19 +107,12 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
 
         float size = 0.25F;
         Matrix4f matrix = poseStack.last().pose();
-        // FULL_BRIGHT samples lightmap texel (15,15); OldLightingMixin makes
-        // the whole lightmap neutral grayscale, so this stays untinted white
-        // instead of the vanilla warm tint (which turned flat items red).
-        VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(sprite.atlasLocation()));
+        VertexConsumer consumer = buffer.getBuffer(FLAT_TYPE);
 
-        drawVertex(consumer, matrix, -size, -size,
-                sprite.getU0(), sprite.getV1(), LightTexture.FULL_BRIGHT);
-        drawVertex(consumer, matrix, -size, size,
-                sprite.getU0(), sprite.getV0(), LightTexture.FULL_BRIGHT);
-        drawVertex(consumer, matrix, size, size,
-                sprite.getU1(), sprite.getV0(), LightTexture.FULL_BRIGHT);
-        drawVertex(consumer, matrix, size, -size,
-                sprite.getU1(), sprite.getV1(), LightTexture.FULL_BRIGHT);
+        drawVertex(consumer, matrix, -size, -size, sprite.getU0(), sprite.getV1());
+        drawVertex(consumer, matrix, -size, size, sprite.getU0(), sprite.getV0());
+        drawVertex(consumer, matrix, size, size, sprite.getU1(), sprite.getV0());
+        drawVertex(consumer, matrix, size, -size, sprite.getU1(), sprite.getV1());
 
         poseStack.popPose();
     }
@@ -108,13 +123,10 @@ public final class FlatItemEntityRenderer extends EntityRenderer<ItemEntity> {
     }
 
     private static void drawVertex(VertexConsumer consumer, Matrix4f matrix,
-                                  float x, float y, float u, float v, int light) {
+                                  float x, float y, float u, float v) {
         consumer.vertex(matrix, x, y, 0.0F)
                 .color(1.0F, 1.0F, 1.0F, 1.0F)
                 .uv(u, v)
-                .overlayCoords(0)
-                .uv2(light)
-                .normal(0.0F, 0.0F, 1.0F)
                 .endVertex();
     }
 }

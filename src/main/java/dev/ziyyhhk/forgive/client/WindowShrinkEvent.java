@@ -6,27 +6,33 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
 
 /**
- * Phase 2 event: force a small windowed window (854x480, centred) for
- * 60 seconds. Trying to go fullscreen/maximise or resize during the event
- * is immediately undone. The window sways with the player's view: looking
- * left/right/up/down moves it that way, eased (exponentially damped) and
- * clamped so it never leaves the screen. Afterwards the size/position
- * lock is released; the window stays small and windowed.
+ * Phase 2 event: force a small windowed window for 60 seconds. Trying to go
+ * fullscreen/maximise during the event is undone. The window sways with the
+ * player's view (eased, clamped on-screen).
+ * Linux note: never fight the window manager per-frame. The real size is
+ * adopted once after activation (Linux WMs adjust for decorations), size /
+ * fullscreen enforcement runs at most 4x/sec with tolerance, and position
+ * updates are deadbanded + throttled. Per-frame glfwSetWindowSize/Pos on
+ * Linux makes the WM reconfigure constantly and can feed mouse-delta
+ * spikes back into the camera, shaking/rotating the view by itself.
  */
 public final class WindowShrinkEvent {
     private static final long DURATION_MS = 60_000L;
     private static final long SETTLE_MS = 150L;
     private static final int TARGET_W = 854;
     private static final int TARGET_H = 480;
+    private static final long ENFORCE_MS = 250L;
+    private static final long MOVE_MS = 50L;
 
     private static final int[] SIZE = new int[2];
-    private static final int[] POS = new int[2];
 
     private static boolean pending = false;
     private static boolean active = false;
+    private static boolean sizeAdopted = false;
     private static long pendingUntilMs = 0L;
     private static long startMs = 0L;
-    private static long lastMs = 0L;
+    private static long lastEnforceMs = 0L;
+    private static long lastMoveMs = 0L;
     private static int baseX = 0;
     private static int baseY = 0;
     private static int winW = TARGET_W;
@@ -35,6 +41,7 @@ public final class WindowShrinkEvent {
     private static int screenH = 0;
     private static double curX = 0.0;
     private static double curY = 0.0;
+    private static long lastUpdateMs = 0L;
     private static int lastSetX = Integer.MIN_VALUE;
     private static int lastSetY = Integer.MIN_VALUE;
     private static float startYaw = 0.0f;
@@ -88,53 +95,79 @@ public final class WindowShrinkEvent {
             return;
         }
         long handle = mc.getWindow().getWindow();
-        if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
-            GLFW.glfwRestoreWindow(handle);
-        }
-        if (mc.getWindow().isFullscreen()) {
-            mc.getWindow().toggleFullScreen();
-        } else if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE) {
-            GLFW.glfwRestoreWindow(handle);
-        }
-        GLFW.glfwGetWindowSize(handle, SIZE, POS);
-        if (SIZE[0] != winW || SIZE[1] != winH) {
-            GLFW.glfwSetWindowSize(handle, winW, winH);
+
+        if (now - lastEnforceMs >= ENFORCE_MS) {
+            lastEnforceMs = now;
+            enforce(mc, handle);
         }
 
         double targetX = 0.0;
         double targetY = 0.0;
         if (mc.player != null) {
-            double dyaw = clampAngle(mc.player.getYRot() - startYaw, 75.0);
-            double dpitch = clampAngle(mc.player.getXRot() - startPitch, 60.0);
+            double dyaw = deadband(clampAngle(mc.player.getYRot() - startYaw, 75.0), 2.0);
+            double dpitch = deadband(clampAngle(mc.player.getXRot() - startPitch, 60.0), 2.0);
             double travelX = Math.max(0, (screenW - winW) / 2);
             double travelY = Math.max(0, (screenH - winH) / 2);
-            targetX = Math.sin(Math.toRadians(dyaw)) * travelX * 0.8;
-            targetY = Math.sin(Math.toRadians(dpitch)) * travelY * 0.8;
+            targetX = Math.sin(Math.toRadians(dyaw)) * travelX * 0.35;
+            targetY = Math.sin(Math.toRadians(dpitch)) * travelY * 0.35;
         }
-        // Small idle drift so the motion does not feel mechanical.
-        targetX += Math.sin(now / 900.0) * 3.0;
-        targetY += Math.cos(now / 1100.0) * 2.0;
-        // Ease back to centre during the last second.
         long remaining = DURATION_MS - elapsed;
         if (remaining < 1000L) {
             double f = remaining / 1000.0;
             targetX *= f;
             targetY *= f;
         }
-        long dt = Math.min(now - lastMs, 100L);
-        lastMs = now;
-        double k = 1.0 - Math.exp(-dt * 0.008);
+        long dt = Math.min(now - lastUpdateMs, 100L);
+        lastUpdateMs = now;
+        double k = 1.0 - Math.exp(-dt * 0.005);
         curX += (targetX - curX) * k;
         curY += (targetY - curY) * k;
 
-        int x = clamp(baseX + (int) Math.round(curX), 0, Math.max(0, screenW - winW));
-        int y = clamp(baseY + (int) Math.round(curY), 0, Math.max(0, screenH - winH));
-        if (x != lastSetX || y != lastSetY) {
+        if (now - lastMoveMs < MOVE_MS) {
+            return;
+        }
+        int x = clamp(baseX + (int) Math.round(curX / 4.0) * 4, 0, Math.max(0, screenW - winW));
+        int y = clamp(baseY + (int) Math.round(curY / 4.0) * 4, 0, Math.max(0, screenH - winH));
+        if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 6) {
             GLFW.glfwSetWindowPos(handle, x, y);
             lastSetX = x;
             lastSetY = y;
+            lastMoveMs = now;
         }
     }
+
+    private static void enforce(Minecraft mc, long handle) {
+        if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
+            GLFW.glfwRestoreWindow(handle);
+            return;
+        }
+        if (mc.getWindow().isFullscreen()) {
+            mc.getWindow().toggleFullScreen();
+            GLFW.glfwSetWindowSize(handle, winW, winH);
+            return;
+        }
+        if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE) {
+            GLFW.glfwRestoreWindow(handle);
+            GLFW.glfwSetWindowSize(handle, winW, winH);
+            return;
+        }
+        GLFW.glfwGetWindowSize(handle, SIZE, POS2);
+        if (!sizeAdopted) {
+            if (SIZE[0] >= 16 && SIZE[1] >= 16) {
+                winW = SIZE[0];
+                winH = SIZE[1];
+                baseX = clamp(baseX, 0, Math.max(0, screenW - winW));
+                baseY = clamp(baseY, 0, Math.max(0, screenH - winH));
+                sizeAdopted = true;
+            }
+            return;
+        }
+        if (Math.abs(SIZE[0] - winW) > 8 || Math.abs(SIZE[1] - winH) > 8) {
+            GLFW.glfwSetWindowSize(handle, winW, winH);
+        }
+    }
+
+    private static final int[] POS2 = new int[2];
 
     private static void activate() {
         Minecraft mc = Minecraft.getInstance();
@@ -158,13 +191,20 @@ public final class WindowShrinkEvent {
         lastSetY = baseY;
         curX = 0.0;
         curY = 0.0;
+        sizeAdopted = false;
         if (mc.player != null) {
             startYaw = mc.player.getYRot();
             startPitch = mc.player.getXRot();
         }
         startMs = Util.getMillis();
-        lastMs = startMs;
+        lastUpdateMs = startMs;
+        lastEnforceMs = startMs;
+        lastMoveMs = startMs;
         active = true;
+    }
+
+    private static double deadband(double v, double d) {
+        return Math.abs(v) < d ? 0.0 : v;
     }
 
     private static double clampAngle(double deg, double max) {
