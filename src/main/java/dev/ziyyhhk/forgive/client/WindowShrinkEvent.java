@@ -252,7 +252,7 @@ public final class WindowShrinkEvent {
         double k = base * base * base * 8.0 * 0.6;
         pendingYawDeg += dx * k;
         double pitch = dy * k;
-        if (mc.options.invertMouseY().get()) {
+        if (mc.options.invertMouseY) {
             pitch = -pitch;
         }
         pendingPitchDeg += pitch;
