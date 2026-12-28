@@ -231,6 +231,8 @@ public final class WindowShrinkEvent {
         int y = clamp(baseY + (int) Math.round(curY), 0, Math.max(0, screenH - winH));
         if (Math.abs(x - lastSetX) + Math.abs(y - lastSetY) >= 2) {
             moveWindowCompensated(handle, x, y);
+            pendingShiftX += x - lastSetX;
+            pendingShiftY += y - lastSetY;
             lastSetX = x;
             lastSetY = y;
             lastMoveMs = now;
@@ -288,6 +290,9 @@ public final class WindowShrinkEvent {
         GLFW.glfwSetWindowSize(handle, winW, winH);
         baseX = Math.max(0, (screenW - winW) / 2);
         baseY = Math.max(0, (screenH - winH) / 2);
+        GLFW.glfwGetWindowPos(handle, POS, DIM);
+        pendingShiftX = baseX - POS[0];
+        pendingShiftY = baseY - DIM[0];
         moveWindowCompensated(handle, baseX, baseY);
         lastSetX = baseX;
         lastSetY = baseY;
@@ -320,7 +325,30 @@ public final class WindowShrinkEvent {
      * delta is pure real mouse movement. No X11 calls happen here.
      */
     public static int[] consumeWindowShift() {
-        return ZERO_SHIFT;
+        if (!active) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
+            return ZERO_SHIFT;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null || mc.mouseHandler == null
+                || !mc.mouseHandler.isMouseGrabbed()) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
+            return ZERO_SHIFT;
+        }
+        if (GLFW.glfwGetInputMode(mc.getWindow().getWindow(), GLFW.GLFW_RAW_MOUSE_MOTION) == GLFW.GLFW_TRUE) {
+            pendingShiftX = 0;
+            pendingShiftY = 0;
+            return ZERO_SHIFT;
+        }
+        if (pendingShiftX == 0 && pendingShiftY == 0) {
+            return ZERO_SHIFT;
+        }
+        int[] out = new int[]{pendingShiftX, pendingShiftY};
+        pendingShiftX = 0;
+        pendingShiftY = 0;
+        return out;
     }
 
     /**
@@ -342,16 +370,7 @@ public final class WindowShrinkEvent {
         }
         diagLastX = x;
         diagLastY = y;
-        double[] cx = new double[1];
-        double[] cy = new double[1];
-        GLFW.glfwGetCursorPos(handle, cx, cy);
-        int[] sw = new int[1];
-        int[] sh = new int[1];
-        GLFW.glfwGetWindowSize(handle, sw, sh);
         GLFW.glfwSetWindowPos(handle, x, y);
-        double tx = Math.max(0.0, Math.min(Math.max(0, sw[0] - 1), cx[0]));
-        double ty = Math.max(0.0, Math.min(Math.max(0, sh[0] - 1), cy[0]));
-        GLFW.glfwSetCursorPos(handle, tx, ty);
     }
 
     public static void diagOnMove(double obsDx, double obsDy) {
